@@ -1,0 +1,65 @@
+% Study A over the nominal and the measured smallest particle spacing.
+% The refined series is drawn twice: over the `min_spacing` parameter Δx_min (dashed, open
+% squares) and over the measured effective spacing Δx_eff (solid, filled squares), the
+% smallest h over the smoothing length factor. At resolution ratio 2 the hexagonal split
+% gives daughters of mass m/7 that never merge back, so Δx_eff ≈ Δx_max/√7 ≈ 0.76 Δx_min.
+% The uniform series has Δx_eff = Δx.
+% Panels: TGV velocity error in the whole domain and in the refined box, pipe-flow
+% profile error, mean Cd of the cylinder.
+% Data: ../experiments/{e1_tgv,e2_pipe_flow,e3_vortex_street}/postprocess.jl
+
+\begin{tikzpicture}
+  \begin{groupplot}[
+      group style={group size=2 by 2, horizontal sep=1.8cm, vertical sep=2.0cm},
+      width=0.46\textwidth,
+      xmode=log,
+      log ticks with fixed point,
+      xticklabel style={/pgf/number format/precision=4},
+      legend cell align=left,
+    ]
+    \nextgroupplot[title={TGV, whole domain}, ymode=log, x dir=reverse,
+                   xlabel={smallest particle spacing},
+                   ylabel={relative $L_2$ error of $\mathbf{u}$},
+                   legend to name=effectivespacinglegend, legend columns=3]
+    \addplot[run uniform] table[x=dx, y=v_l2, col sep=comma]
+      {\figdatadir/e1_tgv/convergence_uniform.csv};
+    \addlegendentry{uniform}
+    \addplot[run refined nominal] table[x=dx, y=v_l2, col sep=comma]
+      {\figdatadir/e1_tgv/convergence_refined.csv};
+    \addlegendentry{refined over $\Delta x_{\min}$ (parameter)}
+    \addplot[run refined] table[x=dx_effective, y=v_l2, col sep=comma]
+      {\figdatadir/e1_tgv/convergence_refined.csv};
+    \addlegendentry{refined over $\Delta x_{\mathrm{eff}}$ (measured)}
+
+    \nextgroupplot[title={TGV, refined box}, ymode=log, x dir=reverse,
+                   xlabel={smallest particle spacing},
+                   ylabel={relative $L_2$ error of $\mathbf{u}$}]
+    \addplot[run uniform] table[x=dx, y=v_l2_box, col sep=comma]
+      {\figdatadir/e1_tgv/convergence_uniform.csv};
+    \addplot[run refined nominal] table[x=dx, y=v_l2_box, col sep=comma]
+      {\figdatadir/e1_tgv/convergence_refined.csv};
+    \addplot[run refined] table[x=dx_effective, y=v_l2_box, col sep=comma]
+      {\figdatadir/e1_tgv/convergence_refined.csv};
+
+    \nextgroupplot[title={pipe flow}, ymode=log, x dir=reverse,
+                   xlabel={smallest particle spacing},
+                   ylabel={relative $L_2$ error of $u(y)$}]
+    \addplot[run uniform] table[x=dx, y=profile_l2, col sep=comma]
+      {\figdatadir/e2_pipe_flow/convergence_uniform.csv};
+    \addplot[run refined nominal] table[x=dx, y=profile_l2, col sep=comma]
+      {\figdatadir/e2_pipe_flow/convergence_refined.csv};
+    \addplot[run refined] table[x=dx_effective, y=profile_l2, col sep=comma]
+      {\figdatadir/e2_pipe_flow/convergence_refined.csv};
+
+    \nextgroupplot[title={cylinder}, xlabel={$D$ / smallest particle spacing},
+                   ylabel={mean $C_D$}]
+    \addplot[run uniform] table[x=resolution, y=cd_mean, col sep=comma]
+      {\figdatadir/e3_vortex_street/convergence_uniform.csv};
+    \addplot[run refined nominal] table[x=resolution, y=cd_mean, col sep=comma]
+      {\figdatadir/e3_vortex_street/convergence_refined.csv};
+    \addplot[run refined] table[x=resolution_effective, y=cd_mean, col sep=comma]
+      {\figdatadir/e3_vortex_street/convergence_refined.csv};
+  \end{groupplot}
+  \node[anchor=north] at ($(group c1r2.south)!0.5!(group c2r2.south) + (0, -1.2cm)$)
+    {\pgfplotslegendfromname{effectivespacinglegend}};
+\end{tikzpicture}

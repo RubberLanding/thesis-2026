@@ -1,0 +1,55 @@
+% E3b: convergence of mean Cd, Cl amplitude and St of the single cylinder at Re = 100,
+% uniform series and refined series (study A), with the range of the literature values
+% as a gray band. Literature values scatter by a few percent, so the band is a sanity
+% check and not the reference.
+% Data: ../experiments/e3_vortex_street/postprocess.jl
+
+% Gray band between the smallest and largest literature value of quantity #1
+% (columns `#1_low` and `#1_high` of literature_range.csv)
+\providecommand{\literatureband}[1]{%
+  \pgfplotstableread[col sep=comma]{\figdatadir/e3_vortex_street/literature_range.csv}\littable
+  \pgfplotstablegetelem{0}{#1_low}\of\littable \let\bandlow\pgfplotsretval
+  \pgfplotstablegetelem{0}{#1_high}\of\littable \let\bandhigh\pgfplotsretval
+  \fill[gray, opacity=0.25] ({rel axis cs:0,0} |- {axis cs:1,\bandlow})
+    rectangle ({rel axis cs:1,0} |- {axis cs:1,\bandhigh});
+}
+
+\begin{tikzpicture}
+  \begin{groupplot}[
+      group style={group size=3 by 1, horizontal sep=1.5cm},
+      width=0.36\textwidth,
+      xmode=log,
+      xlabel={$D / \Delta x_{\min}$},
+      xtick=data,
+      log ticks with fixed point,
+      legend cell align=left,
+    ]
+    \nextgroupplot[ylabel={mean $C_D$}, legend to name=e3convergencelegend,
+                   legend columns=3]
+    \literatureband{cd_mean}
+    \addplot[run uniform] table[x=resolution, y=cd_mean, col sep=comma]
+      {\figdatadir/e3_vortex_street/convergence_uniform.csv};
+    \addlegendentry{uniform}
+    \addplot[run refined] table[x=resolution, y=cd_mean, col sep=comma]
+      {\figdatadir/e3_vortex_street/convergence_refined.csv};
+    \addlegendentry{refined}
+    \addlegendimage{area legend, fill=gray, opacity=0.25, draw=none}
+    \addlegendentry{literature}
+
+    \nextgroupplot[ylabel={$C_L$ amplitude}]
+    \literatureband{cl_amplitude}
+    \addplot[run uniform] table[x=resolution, y=cl_amplitude, col sep=comma]
+      {\figdatadir/e3_vortex_street/convergence_uniform.csv};
+    \addplot[run refined] table[x=resolution, y=cl_amplitude, col sep=comma]
+      {\figdatadir/e3_vortex_street/convergence_refined.csv};
+
+    \nextgroupplot[ylabel={$St$}]
+    \literatureband{st}
+    \addplot[run uniform] table[x=resolution, y=st, col sep=comma]
+      {\figdatadir/e3_vortex_street/convergence_uniform.csv};
+    \addplot[run refined] table[x=resolution, y=st, col sep=comma]
+      {\figdatadir/e3_vortex_street/convergence_refined.csv};
+  \end{groupplot}
+  \node[anchor=north] at ($(group c2r1.south) + (0, -1.1cm)$)
+    {\pgfplotslegendfromname{e3convergencelegend}};
+\end{tikzpicture}

@@ -1,0 +1,52 @@
+% E3c + E3d: particles of the uniform fine run (left) and of the refined run with the same
+% D/Δx_min (right) at the end of the run, point area proportional to the mass.
+% Top: vorticity ω D / U. Bottom: particle spacing sqrt(m / ρ_0) / D.
+% Lengths in D, relative to the cylinder center.
+% Data: ../experiments/e3_vortex_street/postprocess.jl
+\pgfplotstableread[col sep=comma]{\figdatadir/e3_vortex_street/snapshot_limits.csv}\esnapshotlimits
+\pgfplotstablegetelem{0}{xmin}\of\esnapshotlimits \let\exmin\pgfplotsretval
+\pgfplotstablegetelem{0}{xmax}\of\esnapshotlimits \let\exmax\pgfplotsretval
+\pgfplotstablegetelem{0}{ymin}\of\esnapshotlimits \let\eymin\pgfplotsretval
+\pgfplotstablegetelem{0}{ymax}\of\esnapshotlimits \let\eymax\pgfplotsretval
+\pgfplotstablegetelem{0}{vorticity_max}\of\esnapshotlimits \let\evortmax\pgfplotsretval
+\pgfplotstablegetelem{0}{spacing_min}\of\esnapshotlimits \let\espacingmin\pgfplotsretval
+\pgfplotstablegetelem{0}{spacing_max}\of\esnapshotlimits \let\espacingmax\pgfplotsretval
+\begin{tikzpicture}
+  \begin{groupplot}[
+      group style={group size=2 by 2, horizontal sep=0.4cm, vertical sep=0.5cm,
+                   x descriptions at=edge bottom, y descriptions at=edge left},
+      field image,
+      width=0.5\textwidth,
+      xmin=\exmin, xmax=\exmax, ymin=\eymin, ymax=\eymax,
+      xlabel={$x / D$}, ylabel={$y / D$},
+      every colorbar/.append style={
+        axis equal image=false,
+        height=\pgfkeysvalueof{/pgfplots/parent axis height},
+        tick label style={font=\scriptsize},
+      },
+    ]
+    % Vorticity, diverging color map (RdBu as in the PNG, red is negative)
+    \nextgroupplot[title={uniform},
+                   colormap name=rdbu,
+                   point meta min=-\evortmax, point meta max=\evortmax]
+      \addplot graphics[xmin=\exmin, xmax=\exmax, ymin=\eymin, ymax=\eymax]
+        {\figdatadir/e3_vortex_street/particles_vorticity_uniform.png};
+    \nextgroupplot[title={refined},
+                   colormap name=rdbu,
+                   point meta min=-\evortmax, point meta max=\evortmax,
+                   colorbar, colorbar style={ylabel={$\omega D / U$}}]
+      \addplot graphics[xmin=\exmin, xmax=\exmax, ymin=\eymin, ymax=\eymax]
+        {\figdatadir/e3_vortex_street/particles_vorticity_refined.png};
+
+    % Spacing, sequential color map
+    \nextgroupplot[colormap name=viridis,
+                   point meta min=\espacingmin, point meta max=\espacingmax]
+      \addplot graphics[xmin=\exmin, xmax=\exmax, ymin=\eymin, ymax=\eymax]
+        {\figdatadir/e3_vortex_street/particles_spacing_uniform.png};
+    \nextgroupplot[colormap name=viridis,
+                   point meta min=\espacingmin, point meta max=\espacingmax,
+                   colorbar, colorbar style={ylabel={$\Delta x / D$}}]
+      \addplot graphics[xmin=\exmin, xmax=\exmax, ymin=\eymin, ymax=\eymax]
+        {\figdatadir/e3_vortex_street/particles_spacing_refined.png};
+  \end{groupplot}
+\end{tikzpicture}

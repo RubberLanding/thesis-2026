@@ -1,0 +1,10 @@
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+
+Simulating viscous, incompressible fluid flows around complex and moving geometries using Smoothed Particle Hydrodynamics (SPH) presents significant computational challenges when uniform spatial resolution is employed. To resolve thin boundary layers, sharp corners, and unsteady wake dynamics without incurring prohibitive particle counts and computational costs, adaptive spatial resolution is essential.
+
+This thesis presents the design, implementation, and validation of a parallel, background-grid-free adaptive SPH framework within the high-performance Julia ecosystem, specifically integrated into \texttt{TrixiParticles.jl}. Based on the formulation of Haftu, Muta, and Ramachandran (2023), the method couples the Entropically Damped Artificial Compressibility (EDAC) scheme with dynamic particle splitting and merging routines. By operating directly on the Lagrangian point cloud, the algorithm eliminates the memory and complexity overhead of auxiliary background grids.
+
+We detail the software architecture required to manage dynamic particle populations in Julia, including in-place memory compaction, synchronization with differential equation integrators in \texttt{OrdinaryDiffEq.jl}, and integration with spatial hashing in \texttt{PointNeighbors.jl}. The framework is validated against benchmark flows, including flow past tandem stationary cylinders, a moving square in a cavity, and an oscillating cylinder. Results demonstrate that the adaptive framework achieves comparable physical accuracy to fine-resolution uniform SPH while reducing particle counts by up to an order of magnitude.
+
+\newpage

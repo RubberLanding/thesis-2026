@@ -1,0 +1,620 @@
+% !TeX root = ../main.tex
+\chapter{Mathematical and Physical Foundations}
+\label{chap:foundations}
+
+\section{Fundamentals of Smoothed Particle Hydrodynamics}
+\label{sec:sph_fundamentals}
+
+Smoothed Particle Hydrodynamics (SPH) is a mesh-free, Lagrangian particle method independently
+introduced by \textcite{lucy1977numerical} and \textcite{gingold1977smoothed} for astrophysical
+fluid dynamics and subsequently extended to incompressible and weakly compressible fluid flows
+\cite{monaghan2005smoothed,price2012smoothed}. In contrast to Eulerian grid-based methods, which
+observe fluid quantities at fixed points in space on a computational mesh, a Lagrangian method
+follows small, moving volumes of fluid, called \emph{fluid parcels}, represented in SPH by a
+finite set of particles carrying mass, velocity, density, and pressure. Because no mesh connects
+the particles, large deformations and complex boundaries can be handled naturally. Physical
+quantities that vary across space, such as density, velocity, or pressure, are modeled as
+continuous fields. These fields and their spatial derivatives are approximated in two steps:
+smoothing the continuous field with a local weighting function, the \emph{kernel}, and then
+approximating the resulting integral as a sum over neighboring particles. Throughout this section, we consider a uniform smoothing length $h$ to
+introduce the core ideas; the extension to spatially varying smoothing lengths follows in
+\cref{sec:fluid_mechanics_edac}.
+
+\subsection{Integral and Particle Approximation}
+\label{subsec:kernel_particle_approx}
+
+For an arbitrary scalar field $A: \Omega \to \mathbb{R}$ on a domain
+$\Omega \subseteq \mathbb{R}^d$, the continuous SPH approximation starts from
+\begin{equation}
+    A(\vr) = \int_{\Omega} A(\vr') \delta(\vr - \vr') \, \dd \vr',
+    \label{eq:dirac_identity}
+\end{equation}
+where $\delta$ is the Dirac delta function, which extracts the value of $A$ at $\vr$. Replacing
+$\delta$ by a smooth, radially symmetric \emph{smoothing kernel} $W(\vr - \vr', h)$ parameterized
+by the smoothing length $h > 0$ yields the continuous integral interpolant
+\begin{equation}
+    A_I(\vr) = \int_{\Omega} A(\vr') W(\vr - \vr', h) \, \dd \vr'.
+    \label{eq:kernel_integral_approx}
+\end{equation}
+Intuitively, $A_I(\vr)$ is a weighted local average of $A$ over a neighborhood of radius
+proportional to $h$. To obtain a consistent and computationally tractable approximation, the kernel
+$W$ must satisfy four properties \cite{monaghan2005smoothed,price2012smoothed}:
+\begin{enumerate}
+    \item \textbf{Normalization:} $\int_{\Omega} W(\vr - \vr', h) \, \dd \vr' = 1$ for all $h > 0$,
+    ensuring that any constant field is reproduced identically.
+    \item \textbf{Dirac Delta Limit:} $\lim_{h \to 0} W(\vr - \vr', h) = \delta(\vr - \vr')$, so
+    that the smoothed field $A_I(\vr)$ converges to $A(\vr)$ as the resolution increases.
+    \item \textbf{Compact Support:} $W(\vr - \vr', h) = 0$ for $\|\vr - \vr'\| \ge \kappa h$, where
+    $\kappa > 0$ is a dimensionless support factor. Compact support limits interactions to local
+    neighborhoods, reducing the cost of evaluating pairwise interactions from $\mathcal{O}(N^2)$ to
+    $\mathcal{O}(N)$ when combined with a spatial neighbor search.
+    \item \textbf{Radial Symmetry, Positivity, and Monotonicity:} The kernel depends only on the
+    normalized distance $q = \|\vr - \vr'\| / h$,
+    \begin{equation}
+        W(\vr - \vr', h) = \frac{\sigma_d}{h^d} w(q), \qquad q = \frac{\|\vr - \vr'\|}{h},
+        \label{eq:kernel_radial_symmetry}
+    \end{equation}
+    where $\sigma_d$ is a dimension-dependent normalization constant, $w(q) \ge 0$, and
+    $\dd w / \dd q \le 0$ so that closer points carry greater weight.
+\end{enumerate}
+
+Expanding $A(\vr')$ in a Taylor series around $\vr$ inside \cref{eq:kernel_integral_approx}, radial
+symmetry cancels all odd-order terms and normalization preserves the zeroth-order term, yielding
+\cite{monaghan2005smoothed}
+% ref: monaghan_2005_sph.pdf §2.4 (p. 12)
+\begin{equation}
+    A_I(\vr) = A(\vr)
+    + \frac{1}{2} \nabla^2 A(\vr) \int_{\Omega} \frac{\|\vr' - \vr\|^2}{d}
+      W(\vr - \vr', h) \, \dd \vr'
+    + \mathcal{O}(h^4) = A(\vr) + \mathcal{O}(h^2).
+    \label{eq:integral_order}
+\end{equation}
+The continuous kernel approximation is therefore formally second-order accurate in $h$. Common
+kernel choices in weakly compressible SPH include B-spline kernels (such as cubic and quintic
+splines) and Wendland kernels, which combine smooth derivatives with resistance to the
+\emph{pairing instability}, a numerical artifact in which neighboring particles clump into close
+pairs under compression \cite{monaghan2005smoothed,price2012smoothed}. The specific kernels used in
+each benchmark are stated in \cref{chap:experiments}.
+
+In the second discretization step, the continuous fluid is represented by $N$ particles at
+positions $\vr_j$, each carrying fixed mass $m_j$, local density $\rho_j$, and associated volume
+$V_j = m_j / \rho_j$. Replacing the integral in \cref{eq:kernel_integral_approx} by a sum over
+particles gives the discrete SPH summation interpolant at particle $i$:
+\begin{equation}
+    \langle A_i \rangle = \sum_{j \in \mathcal{N}_i} \frac{m_j}{\rho_j} A_j \Wij,
+    \label{eq:summation_interpolant}
+\end{equation}
+where $\Wij \equiv W(\vrij, h)$, $\vrij = \vr_i - \vr_j$, $\rij = \|\vrij\|$, and
+$\mathcal{N}_i = \{ j \in \{1, \dots, N\} \mid \rij < \kappa h \}$ is the set of neighbors within
+the kernel support of particle $i$.
+
+\subsection{Summation Density and Discrete Consistency}
+\label{subsec:summation_density_consistency}
+
+Substituting $A = \rho$ into \cref{eq:summation_interpolant} cancels $\rho_j$ from the denominator
+and yields the SPH \emph{summation density} \cite{monaghan2005smoothed}:
+% ref: monaghan_2005_sph.pdf §2.1 (p. 8)
+\begin{equation}
+    \rho_i = \sum_{j \in \mathcal{N}_i} m_j \Wij.
+    \label{eq:sph_density_sum}
+\end{equation}
+Summation density computes $\rho_i$ directly from particle positions and masses at any instant,
+without integrating a differential equation for density in time. Integrating
+\cref{eq:sph_density_sum} over the entire domain shows that total mass is conserved exactly for
+constant $h$:
+\begin{equation}
+    \int_{\Omega} \rho(\vr) \, \dd \vr
+    = \sum_{j=1}^{N} m_j \int_{\Omega} W(\vr - \vr_j, h) \, \dd \vr
+    = \sum_{j=1}^{N} m_j.
+    \label{eq:mass_conservation_integral}
+\end{equation}
+
+Although the continuous integral \cref{eq:integral_order} is second-order accurate, the accuracy of
+the discrete sum \cref{eq:summation_interpolant} depends strongly on how regularly the particles
+are arranged. Expanding $A_j$ in a Taylor series around $\vr_i$ gives \cite{price2012smoothed}
+% ref: price_2010_sph.pdf §4.3 (p. 15)
+\begin{equation}
+    \langle A_i \rangle = A_i \sum_{j \in \mathcal{N}_i} \frac{m_j}{\rho_j} \Wij
+    + \nabla A_i \cdot \sum_{j \in \mathcal{N}_i} \frac{m_j}{\rho_j} (\vr_j - \vr_i) \Wij
+    + \mathcal{O}(h^2).
+    \label{eq:discrete_taylor_interpolant}
+\end{equation}
+For the discrete sum to reproduce constant fields ($C^0$ consistency) and linear fields ($C^1$
+consistency), the particle distribution must satisfy
+\begin{equation}
+    \sum_{j \in \mathcal{N}_i} \frac{m_j}{\rho_j} \Wij \approx 1
+    \qquad \text{and} \qquad
+    \sum_{j \in \mathcal{N}_i} \frac{m_j}{\rho_j} (\vr_j - \vr_i) \Wij \approx \vzero.
+    \label{eq:discrete_consistency_conditions}
+\end{equation}
+On uniform lattices, both conditions hold to high accuracy. In dynamic flows, especially in shear
+layers, wakes, and regions where particles are split or merged, particle motion disrupts this
+regularity, so the error sums in \cref{eq:discrete_consistency_conditions} no longer vanish and
+numerical accuracy degrades \cite{monaghan2005smoothed,price2012smoothed}. Keeping particles evenly
+distributed is therefore central to accurate SPH simulations and directly motivates particle
+shifting (\cref{sec:particle_shifting}) and smooth resolution transitions (\cref{chap:refinement}).
+
+\subsection{Discrete Differential Operators}
+\label{subsec:sph_operators}
+
+Spatial derivatives of $A_I(\vr)$ are obtained by differentiating \cref{eq:kernel_integral_approx}
+and integrating by parts. Away from the domain boundary $\partial\Omega$, the compact support of
+$W$ causes the boundary term to vanish, moving the derivative onto the kernel:
+\begin{equation}
+    \nabla A_I(\vr)
+    = \int_{\Omega} \nabla' A(\vr') W(\vr - \vr', h) \, \dd \vr'
+    = \int_{\Omega} A(\vr') \nabla W(\vr - \vr', h) \, \dd \vr'.
+    \label{eq:integral_gradient}
+\end{equation}
+Discretizing \cref{eq:integral_gradient} directly gives the naive gradient
+$\langle \nabla A_i \rangle = \sum_j \frac{m_j}{\rho_j} A_j \gradiWij$, where
+$\gradiWij \equiv \nabla_{\vr_i} W(\vr_i - \vr_j, h)$. To see why this form fails on irregular
+particle distributions, consider a constant field $A(\vr) \equiv c$, whose true gradient is zero:
+plugging $A_j = c$ into the naive operator gives
+$\langle \nabla A_i \rangle = c \sum_j \frac{m_j}{\rho_j} \gradiWij$. Because $\gradiWij$ points
+radially along $\vr_i - \vr_j$, contributions from symmetrically placed neighbors cancel on a
+regular lattice, but on an irregular distribution $\sum_j \frac{m_j}{\rho_j} \gradiWij \neq \vzero$
+in general, producing a spurious nonzero gradient.
+
+To improve accuracy and conservation, SPH rewrites the gradient using the product-rule identity
+$\nabla A = \Phi^{-1} [\nabla(\Phi A) - A \nabla \Phi]$ for a positive weighting function $\Phi$
+\cite{monaghan2005smoothed,price2012smoothed}. Two choices are standard in fluid simulations:
+\begin{itemize}
+    \item \textbf{Difference form ($\Phi = 1$):} Subtracting $A_i \nabla 1 = \vzero$ gives
+    % ref: monaghan_2005_sph.pdf §2.2 (p. 9); price_2010_sph.pdf §4.4-4.5 (pp. 16-17)
+    \begin{equation}
+        \langle \nabla A_i \rangle = \sum_{j \in \mathcal{N}_i} \frac{m_j}{\rho_j} (A_j - A_i)
+        \gradiWij,
+        \label{eq:sph_grad_diff}
+    \end{equation}
+    which vanishes identically for any constant field $A_j = A_i$ regardless of particle disorder.
+    For a vector field $\vu$, the corresponding divergence operator is
+    \begin{equation}
+        \langle \nabla \cdot \vu_i \rangle = -\sum_{j \in \mathcal{N}_i} \frac{m_j}{\rho_j} \vuij
+        \cdot \gradiWij,
+        \label{eq:sph_div_diff}
+    \end{equation}
+    where $\vuij = \vu_i - \vu_j$.
+
+    \item \textbf{Symmetric form ($\Phi = \rho^{-1}$):} Setting $\Phi = 1/\rho$ yields
+    % ref: monaghan_2005_sph.pdf §2.2 (p. 9); price_2010_sph.pdf §4.5 (p. 17)
+    \begin{equation}
+        \left\langle \frac{\nabla A}{\rho} \right\rangle_i
+        = \sum_{j \in \mathcal{N}_i} m_j \left(\frac{A_i}{\rho_i^2} + \frac{A_j}{\rho_j^2}\right)
+          \gradiWij.
+        \label{eq:sph_grad_sym}
+    \end{equation}
+    Because $\gradiWij = -\nabla_j W_{ji}$ flips sign when swapping $i$ and $j$, while the factor
+    in parentheses is symmetric in $i$ and $j$, the force exerted by particle $j$ on $i$ is equal
+    and opposite to the force exerted by $i$ on $j$. Applied to the pressure gradient in the
+    momentum equation, \cref{eq:sph_grad_sym} guarantees exact conservation of linear and angular
+    momentum \cite{monaghan2005smoothed}.
+\end{itemize}
+
+Second spatial derivatives cannot be discretized reliably by taking $\nabla^2 W$ directly, because
+the second derivative of a spline kernel changes sign inside the support and is highly sensitive to
+particle disorder \cite{monaghan2005smoothed,price2012smoothed}. Instead, SPH uses the Brookshaw--Morris Laplacian approximation, which combines a finite-difference
+approximation along the inter-particle vector with the first derivative of the kernel
+\cite{brookshaw1985method,morris1997modeling}:
+% ref: monaghan_2005_sph.pdf §2.3 (p. 11); price_2010_sph.pdf §6.1 (p. 23); morris_1997_low-reynold.pdf §2.6 Eqs. (17)-(22) (p. 5); brookshaw1985method (pending PDF)
+\begin{equation}
+    \langle \nabla^2 A_i \rangle
+    = 2 \sum_{j \in \mathcal{N}_i} \frac{m_j}{\rho_j} (A_i - A_j)
+      \frac{\vrij \cdot \gradiWij}{\rij^2 + \eta^2},
+    \label{eq:sph_laplacian}
+\end{equation}
+where $\eta = 0.01 h$ prevents division by zero if two particles approach each other closely
+($\rij \to 0$). Because $\vrij \cdot \gradiWij \le 0$ for any monotonically decreasing kernel, a
+particle with $A_i > A_j$ receives a negative contribution that diffuses $A_i$ down toward $A_j$.
+This operator forms the basis for both viscous diffusion and the pressure damping term in the EDAC
+equations introduced next.
+
+\section{Governing Equations and the EDAC Formulation}
+\label{sec:fluid_mechanics_edac}
+
+\subsection{Weakly Compressible Navier--Stokes and EDAC}
+\label{subsec:navier_stokes_edac}
+
+In a Lagrangian frame moving with the fluid, the motion of a viscous, Newtonian fluid is governed
+by the conservation of mass and linear momentum:
+\begin{align}
+    \matderiv{\rho}{t} &= -\rho \nabla \cdot \vu, \label{eq:ns_continuity} \\
+    \matderiv{\vu}{t}  &= -\frac{1}{\rho} \nabla p + \nu \nabla^2 \vu + \vf,
+    \label{eq:ns_momentum}
+\end{align}
+where $\dd / \dd t = \partial / \partial t + \vu \cdot \nabla$ is the \emph{material derivative},
+which measures the rate of change following a moving fluid parcel, $\vu$ is the velocity, $p$ is
+the pressure, $\nu$ is the kinematic viscosity (quantifying internal friction between fluid
+layers), and $\vf$ represents external body forces per unit mass, such as gravity. In a strictly
+incompressible fluid, fluid parcels neither compress nor expand locally ($\nabla \cdot \vu = 0$);
+substituting this into \cref{eq:ns_continuity} yields $\dd \rho / \dd t = 0$, meaning each parcel
+retains a constant density as it moves.
+
+To close \cref{eq:ns_continuity,eq:ns_momentum}, which involve three unknowns ($\rho$, $\vu$, and
+$p$), a third relation determining the pressure $p$ is required. Enforcing exact incompressibility ($\nabla \cdot \vu = 0$) leads to a pressure Poisson equation, a
+partial differential equation for the Laplacian $\nabla^2 p$, that couples all particles into a
+global linear system which must be solved at every time step. Weakly compressible SPH (WCSPH)
+avoids this global solve by allowing slight compressibility and linking pressure to density through
+an algebraic \emph{equation of state} (EOS), such as
+\begin{equation}
+    p = \cs^2 (\rho - \rhozero),
+    \label{eq:linear_eos}
+\end{equation}
+where $\rhozero$ is the reference density and $\cs$ is the speed of sound. Using the physical speed
+of sound of water ($\approx 1500\,\mathrm{m/s}$) would impose prohibitively small explicit time
+steps ($\Delta t \propto h / \cs$, \cref{sec:time_integration}). Instead, weakly compressible
+schemes choose a reduced \emph{artificial} speed of sound $\cs$ such that the Mach number, defined
+as the ratio of the maximum characteristic flow speed $U_{\max}$ to the speed of sound, stays small
+\cite{monaghan2005smoothed}:
+% ref: monaghan_2005_sph.pdf §10 (p. 44); claußen_2013_edac.pdf §II.C (p. 4)
+\begin{equation}
+    \Mach = \frac{U_{\max}}{\cs} \le 0.1.
+    \label{eq:weakly_compressible_mach}
+\end{equation}
+Because pressure variations in the flow scale with the dynamic pressure
+$\Delta p \sim \rhozero U_{\max}^2$, inserting this scale into \cref{eq:linear_eos} yields relative
+density variations of $\Delta\rho / \rhozero \sim U_{\max}^2 / \cs^2 = \Mach^2 \le 1\%$, closely
+approximating incompressible flow.
+
+While simple and purely local, closing the system with a stiff EOS such as \cref{eq:linear_eos} has
+a well-known drawback: because $\cs^2$ is large, tiny density errors are amplified into large,
+high-frequency numerical pressure oscillations. In adaptive-resolution simulations, particle
+splitting, merging, and shifting continually perturb the local particle arrangement, making this
+sensitivity to density noise particularly problematic.
+
+To suppress pressure oscillations without solving a global linear system for pressure,
+\textcite{clausen2013entropically} introduced the Entropically Damped Artificial Compressibility
+(EDAC) method, later adapted to SPH by \textcite{ramachandran2019entropically} and extended to
+adaptive resolution by \textcite{muta2022efficient} and \textcite{haftu2023parallel}. Taking the
+material derivative of \cref{eq:linear_eos} and substituting the continuity equation
+\cref{eq:ns_continuity} yields $\dd p / \dd t = -\rho \cs^2 \nabla \cdot \vu$. EDAC replaces the
+algebraic EOS with this pressure evolution equation (using $\rho \approx \rhozero$) augmented by
+an explicit diffusive damping term:
+% ref: claußen_2013_edac.pdf §II.B Eq. (12) (p. 4); ramachandran_2019_edac.pdf §2 (p. 4); haftu_2023_adaptive.pdf §2 Eq. (1) (p. 6)
+\begin{equation}
+    \matderiv{p}{t} = -\rhozero \cs^2 \nabla \cdot \vu + \nue \nabla^2 p,
+    \label{eq:edac_continuous}
+\end{equation}
+where the EDAC pressure-damping viscosity is defined as \cite{ramachandran2019entropically}
+% ref: ramachandran_2019_edac.pdf §2 (p. 5); haftu_2023_adaptive.pdf §2 Eq. (11) (p. 7)
+\begin{equation}
+    \nue = \frac{\alpha_e \cs h}{8},
+    \label{eq:edac_viscosity}
+\end{equation}
+with a dimensionless damping parameter $\alpha_e$ (typically $\alpha_e = 0.5$). The first term on
+the right-hand side of \cref{eq:edac_continuous} drives pressure changes from local compression or
+expansion just as an EOS does, while the diffusive term $\nue \nabla^2 p$ directly smooths out
+high-frequency numerical pressure oscillations.
+
+In classical WCSPH, if a particle's density drifts upward, the EOS \cref{eq:linear_eos} immediately
+raises its pressure, pushing neighboring particles apart and restoring the density. In EDAC,
+however, \cref{eq:edac_continuous} evolves pressure independently of density. If the continuity
+equation \cref{eq:ns_continuity} is integrated in time alongside EDAC, there is no restoring
+mechanism to pull density back toward $\rhozero$, so small discretization errors in
+$\nabla \cdot \vu$ can accumulate over time, particularly for particles that remain in the domain
+for long periods, such as inside vortices behind an obstacle. Following \textcite{haftu2023parallel},
+we therefore evaluate density algebraically via summation density rather than time-integrating
+\cref{eq:ns_continuity}.
+
+\subsection{Discrete Variable-Resolution EDAC Equations}
+\label{subsec:discrete_edac}
+
+In adaptive-resolution simulations (\cref{chap:refinement}), each particle $i$ carries its own mass
+$m_i$ and smoothing length $h_i$. Extending the constant-$h$ operators of
+\cref{sec:sph_fundamentals} to spatially varying smoothing lengths requires preserving pairwise
+force symmetry and accounting for spatial variations in $h$
+\cite{price2012smoothed,vacondio2012variable,haftu2023parallel}.
+
+In the \emph{gather} formulation, each particle evaluates its summation density using its own
+smoothing length $h_i$:
+% ref: haftu_2023_adaptive.pdf §2 Eq. (4) (p. 6)
+\begin{equation}
+    \rho_i = \sum_{j \in \mathcal{N}_i} m_j W(\vrij, h_i).
+    \label{eq:gather_density}
+\end{equation}
+When $h_i$ varies across the domain, differentiating \cref{eq:gather_density} with respect to
+particle positions introduces an additional term proportional to $\nabla h$, which is accounted for
+by the dimensionless gradient correction factor \cite{vacondio2012variable,haftu2023parallel}
+% ref: vacondio_2012_variableh.pdf §2 (pp. 2-3); haftu_2023_adaptive.pdf §2 Eq. (7) (p. 7)
+\begin{equation}
+    \betai = -\frac{1}{\rho_i d} \sum_{j \in \mathcal{N}_i} m_j \vrij \cdot \nabla_i W(\vrij, h_i).
+    \label{eq:beta_factor}
+\end{equation}
+For uniform smoothing lengths, $\betai \approx 1$ (and is set to $\betai = 1$ in single-resolution
+simulations). For diffusive operators involving particle pairs with $h_i \neq h_j$, pairwise
+symmetry is maintained by using the averaged smoothing length and averaged kernel gradient:
+% ref: haftu_2023_adaptive.pdf §2 Eq. (9) (p. 7)
+\begin{equation}
+    h_{ij} = \frac{h_i + h_j}{2}, \qquad
+    \nabla_i \overline{W}_{ij} = \frac{1}{2} \Big( \nabla_i W(\vrij, h_i)
+    + \nabla_i W(\vrij, h_j) \Big).
+    \label{eq:avg_kernel_grad}
+\end{equation}
+
+Applying the symmetric pressure gradient (\cref{eq:sph_grad_sym}) and the Brookshaw--Morris
+Laplacian (\cref{eq:sph_laplacian}) to \cref{eq:ns_momentum} yields the discrete
+variable-resolution momentum equation \cite{haftu2023parallel}:
+% ref: haftu_2023_adaptive.pdf §2 Eq. (12) (p. 8); morris_1997_low-reynold.pdf §2.6 Eqs. (21)-(22) (p. 5)
+\begin{equation}
+    \begin{aligned}
+        \matderiv{\vu_i}{t}
+        ={}& \underbrace{-\sum_{j} m_j \left( \frac{p_i}{\betai \rho_i^2} \nabla_i W(\vrij, h_i)
+             + \frac{p_j}{\beta_j \rho_j^2} \nabla_i W(\vrij, h_j) \right)}_{\text{pressure gradient}} \\
+           & + \underbrace{\sum_{j} \frac{m_j (\mu_i + \mu_j)}{\rho_i \rho_j}
+             \frac{\vrij \cdot \nabla_i \overline{W}_{ij}}{\rij^2 + \eta_{ij}^2} \vuij}_{\text{viscous diffusion}}
+             + \underbrace{\vf_i}_{\text{body force}},
+    \end{aligned}
+    \label{eq:discrete_momentum}
+\end{equation}
+where $\mu_i = \nu \rho_i$ is the dynamic viscosity and $\eta_{ij} = 0.01 h_{ij}$ is the
+regularization constant preventing division by zero, as in \cref{eq:sph_laplacian}. Averaging the
+dynamic viscosity symmetrically as $\mu_i + \mu_j$ keeps pairwise viscous forces balanced even when
+$\rho_i \neq \rho_j$ \cite{morris1997modeling}. Because each particle's pressure is weighted by
+its own kernel gradient and $\nabla_j W(\vr_{ji}, h) = -\nabla_i W(\vrij, h)$, swapping $i$ and $j$
+reverses the sign of the pressure term while preserving its magnitude; pairwise pressure forces
+therefore remain equal and opposite even when $h_i \neq h_j$ and $m_i \neq m_j$, conserving linear
+and angular momentum. In practice, subtracting the local neighborhood-averaged pressure from $p_i$
+and $p_j$ in \cref{eq:discrete_momentum} improves numerical accuracy when pressures carry a large
+constant offset \cite{ramachandran2019entropically}. Alongside the Morris viscous term in
+\cref{eq:discrete_momentum}, volume-averaged formulations such as that of
+\textcite{adami2012generalized} are also used in weakly compressible SPH and are available in
+\texttt{TrixiParticles.jl}.
+
+Finally, discretizing \cref{eq:edac_continuous} with the difference divergence
+(\cref{eq:sph_div_diff}) and the Brookshaw--Morris Laplacian (\cref{eq:sph_laplacian}) gives the
+discrete variable-resolution EDAC pressure equation \cite{haftu2023parallel}:
+% ref: haftu_2023_adaptive.pdf §2 Eq. (6) (p. 7)
+\begin{equation}
+    \begin{aligned}
+        \matderiv{p_i}{t}
+        ={}& \underbrace{\frac{\rhozero \cs^2}{\betai} \sum_{j} \frac{m_j}{\rho_j} \vuij \cdot
+             \nabla_i W(\vrij, h_i)}_{\text{velocity divergence}} \\
+           & + \underbrace{\frac{1}{\betai} \sum_{j} \frac{m_j}{\rho_j} \nu_{e,ij} (p_i - p_j)
+             \frac{\vrij \cdot \nabla_i \overline{W}_{ij}}{\rij^2 + \eta_{ij}^2}}_{\text{pressure damping}},
+    \end{aligned}
+    \label{eq:discrete_edac_pressure}
+\end{equation}
+where the pairwise EDAC damping coefficient uses the harmonic mean of
+\textcite{cleary1999conduction} (absorbing the factor of $2$ from \cref{eq:sph_laplacian}):
+% ref: haftu_2023_adaptive.pdf §2 Eqs. (10)-(11) (p. 7); cleary_1999_conduction.pdf §2.3 Eqs. (23)-(27) (p. 7)
+\begin{equation}
+    \nu_{e,ij} = \frac{4 \nu_{e,i} \nu_{e,j}}{\nu_{e,i} + \nu_{e,j}}, \qquad
+    \nu_{e,i} = \frac{\alpha_e \cs h_i}{8}.
+    \label{eq:edac_harmonic_viscosity}
+\end{equation}
+Using the harmonic mean smoothly averages the damping viscosity across transitions between fine and
+coarse particles where $h_i$ and $h_j$ differ.
+
+\section{Particle Shifting}
+\label{sec:particle_shifting}
+
+As shown in \cref{subsec:summation_density_consistency}, the accuracy of SPH operators depends
+strongly on keeping particles evenly distributed. Because SPH particles are carried along by the
+flow, non-uniform velocity fields naturally push particles closer together in some
+directions and pull them apart in others. This leaves empty gaps and clusters of particles, thus 
+resulting in an uneven density distribution. In addition, because the kernel gradient $\nabla_i W(\vrij, h)$ 
+always points toward neighbor $j$, positive pressures in \cref{eq:discrete_momentum} produce 
+repulsive forces that keep particles apart, whereas negative pressures reverse the sign of the force and make it attractive.
+Because the gradient magnitude $|\nabla_i W|$ increases as two particles approach each other (outside the
+kernel's inflection point), this attraction grows stronger as their separation shrinks, causing
+runaway clumping and artificial voids, a numerical artifact known as the \emph{tensile instability}
+\cite{monaghan2000sph,monaghan2005smoothed}.
+% TODO: Add a figure showing an example smoothing kernel W(q) and its gradient dW/dq
+% (marking the inflection point) to illustrate the tensile and pairing instabilities.
+Both effects violate the discrete consistency
+conditions (\cref{eq:discrete_consistency_conditions}) and degrade accuracy or destabilize the
+simulation.
+
+To counteract particle clustering, \textcite{xu2009accuracy} introduced \emph{particle shifting},
+which slightly adjusts particle positions off their purely Lagrangian trajectories toward a more
+uniform arrangement. Building on this idea, \textcite{lind2012incompressible} formulated
+\emph{Fickian particle shifting} (later extended by \textcite{sun2017consistent}), motivated by
+Fick's first law of diffusion: particles are displaced from regions of high particle concentration
+toward regions of low concentration according to
+% ref: lind_2012_isph-free-surface.pdf §2.2 Eqs. (19)-(20) (p. 4); sun_2017_shifiting.pdf §2 (pp. 4-6)
+\begin{equation}
+    \deltar_i = -D_i \nabla C_i,
+    \label{eq:fickian_shifting}
+\end{equation}
+where $C_i$ measures the local particle concentration and $D_i > 0$ is a diffusion coefficient
+controlling the magnitude of the shift (typically scaled with the local smoothing length and flow
+speed or time step).
+
+In SPH, the local particle concentration is represented by the kernel sum
+$C_i = \sum_j \frac{m_j}{\rho_j} \Wij$, which equals $1$ on an ideal uniform distribution
+(\cref{eq:discrete_consistency_conditions}). Differentiating $C_i$ yields the discrete
+concentration gradient \cite{lind2012incompressible,sun2017consistent}:
+% ref: lind_2012_isph-free-surface.pdf §2.2 Eq. (23) (p. 5); monaghan_2000_tensile-instability.pdf §2 Eqs. (2.3)-(2.4) (p. 4); sun_2017_shifiting.pdf §2 (pp. 5-6)
+\begin{equation}
+    \nabla C_i = \sum_{j \in \mathcal{N}_i} \frac{m_j}{\rho_j}
+    \left[ 1 + R \left( \frac{\Wij}{W(\Delta x_i, h_i)} \right)^n \right] \gradiWij,
+    \label{eq:concentration_gradient}
+\end{equation}
+where $\Delta x_i$ is the local nominal particle spacing, and the bracketed factor is the
+artificial repulsion term of \textcite{monaghan2000sph} (with typical parameters $R = 0.2$ and
+$n = 4$). When two particles move closer than $\Delta x_i$, the ratio $\Wij / W(\Delta x_i, h_i)$
+exceeds unity and amplifies the repulsive shift, preventing particles from clumping together. To
+avoid distorting the physical fluid motion or pushing particles across boundaries, the displacement
+magnitude $\|\deltar_i\|$ is capped at a small fraction of the local smoothing length $h_i$.
+
+Simply moving a particle from $\vr_i$ to $\vr_i + \deltar_i$ while keeping its velocity and
+pressure unchanged would introduce a transport error, because those values belong to the old
+position. After shifting, each field quantity $\phi$ carried by particle $i$ (such as velocity
+$\vu_i$ or pressure $p_i$) is therefore corrected via a first-order Taylor expansion
+\cite{xu2009accuracy,lind2012incompressible}:
+% ref: xu_2009_ishp.pdf §3.4 (pp. 8-9); lind_2012_isph-free-surface.pdf §2.2 (p. 4)
+\begin{equation}
+    \phi(\vr_i + \deltar_i) \approx \phi(\vr_i) + (\nabla \phi)_i \cdot \deltar_i,
+    \label{eq:taylor_property_correction}
+\end{equation}
+where the spatial gradient $(\nabla \phi)_i$ is evaluated with the SPH difference gradient
+(\cref{eq:sph_grad_diff}). In this thesis, direct Fickian shifting with Taylor property correction
+is used after particle splitting and merging; the exact variable-resolution coefficients and limits 
+are detailed in \cref{chap:refinement}.
+
+\section{Boundary Conditions and Hydrodynamic Forces}
+\label{sec:boundary_conditions}
+
+\subsection{Solid Wall Boundaries}
+\label{subsec:adami_boundary}
+
+When a fluid particle approaches a solid wall, part of its kernel support extends outside the fluid
+domain and lacks neighbors. This truncation violates the kernel normalization condition
+(\cref{sec:sph_fundamentals}), degrades accuracy near the wall, and can allow fluid particles to
+penetrate the boundary.
+
+To prevent kernel truncation and enforce impermeability on arbitrary geometries, we adopt the
+generalized dummy-particle wall boundary model of \textcite{adami2012generalized}. The solid wall
+is represented by several layers of stationary \emph{dummy particles} arranged behind the boundary
+surface with a total thickness of at least one kernel support radius $\kappa h$. Here, $\kappa$ is
+the kernel support factor from \cref{subsec:kernel_particle_approx}, ensuring that nearby fluid
+particles retain a full neighborhood. Dummy particles participate in the fluid momentum and density
+summations, while their positions remain fixed for stationary walls.
+% TODO: Add a schematic graphic (similar to Fig. 1 in Adami et al. 2012) showing fluid particles
+% interacting with layers of stationary dummy wall particles of thickness >= \kappa h.
+% Maybe also include figure for free-slip vs. no-slip, or move this to a new figure.
+
+To prevent fluid from penetrating the wall, the pressure $p_w$ of each dummy particle $w$ is
+extrapolated from its neighboring fluid particles $f$ via a kernel-weighted average with a
+hydrostatic correction for body forces \cite{adami2012generalized}.
+% ref: adami_2012_wall-boundary.pdf §4 (p. 6); haftu_2023_adaptive.pdf §2.1 Eq. (19) (p. 9)
+We normalize the average by dividing by $\sum_f W(\vr_{wf}, h_w)$ so the weights sum to one
+despite the one-sided fluid neighborhood:
+\begin{equation}
+    p_w = \frac{\sum_{f} p_f W(\vr_{wf}, h_w)
+          + (\vf - \bm{a}_w) \cdot \sum_{f} \rho_f \vr_{wf} W(\vr_{wf}, h_w)}
+          {\sum_{f} W(\vr_{wf}, h_w)},
+    \label{eq:adami_pressure}
+\end{equation}
+where $\vr_{wf} = \vr_w - \vr_f$ and $\bm{a}_w$ is the wall acceleration ($\bm{a}_w = \vzero$ for
+stationary walls).
+
+For the tangential velocity along a solid wall, we distinguish between two boundary conditions: a
+\emph{no-slip} condition, where fluid friction brings the fluid velocity at the surface to match
+the wall velocity $\vu_{\mathrm{wall}}$, and a \emph{free-slip} condition, where the fluid slides
+tangentially along the wall without friction. On a no-slip wall, each dummy particle is assigned a
+reflected velocity used only in the viscous interaction \cite{adami2012generalized}:
+% ref: adami_2012_wall-boundary.pdf §4 (p. 5); haftu_2023_adaptive.pdf §2.1 Eqs. (17)-(18) (p. 9)
+\begin{equation}
+    \tilde{\vu}_w = 2 \vu_{\mathrm{wall}} - \bar{\vu}_w, \qquad
+    \bar{\vu}_w = \frac{\sum_{f} \vu_f W(\vr_{wf}, h_w)}{\sum_{f} W(\vr_{wf}, h_w)}.
+    \label{eq:adami_velocity}
+\end{equation}
+By linearly mirroring the nearby fluid velocity $\bar{\vu}_w$ across $\vu_{\mathrm{wall}}$, the
+interpolated velocity vanishes on the wall surface (for $\vu_{\mathrm{wall}} = \vzero$). On a
+free-slip wall, the viscous fluid--wall interaction in \cref{eq:discrete_momentum} is omitted,
+while the pressure gradient interaction using the extrapolated wall pressure
+(\cref{eq:adami_pressure}) is kept so that fluid particles cannot penetrate the wall.
+
+\subsection{Open Boundaries}
+\label{subsec:open_boundaries}
+
+For channel flows and flows past obstacles, fluid must enter the computational domain at an
+\emph{inlet} and leave at an \emph{outlet} without reflecting artificial pressure waves back into
+the interior. In SPH, this is achieved by attaching upstream and downstream buffer zones populated
+with open-boundary particles that are at least one kernel support radius thick, so interior fluid
+particles near the inlet and outlet keep a complete neighborhood \cite{lastiwka2009permeable}.
+Particles in the inlet zone move into the domain at the inflow velocity and are converted into
+regular fluid particles once they cross the inlet interface, while new particles are spawned at the
+upstream edge of the zone to keep it filled. Conversely, fluid particles crossing the outlet
+interface enter the outlet zone and are removed once they exit its downstream edge.
+% TODO: Add a schematic graphic (similar to Fig. 1 in Lastiwka et al. 2009) visualizing the inflow
+% and outflow buffer zones, particle spawning/removal, and incoming/outgoing characteristic waves.
+
+Simply prescribing fixed velocity at the inlet and fixed pressure at the outlet causes outgoing
+acoustic waves to reflect back into the domain \cite{lastiwka2009permeable}. To prevent these
+reflections, field values in the buffer zones are updated with the non-reflecting characteristic
+boundary method of \textcite{lastiwka2009permeable}. Assuming small perturbations around a steady
+reference state $(\rho_{\mathrm{ref}}, u_{\mathrm{ref}}, p_{\mathrm{ref}})$ normal to the
+boundary, three linearized characteristic wave variables are defined along the boundary normal:
+% ref: lastiwka_2008_boundary.pdf §5 Eqs. (10)-(12) (p. 8)
+\begin{align}
+    J_1 &= -\cs^2 (\rho - \rho_{\mathrm{ref}}) + (p - p_{\mathrm{ref}}), \label{eq:char_j1} \\
+    J_2 &= \rho \cs (u_n - u_{\mathrm{ref}}) + (p - p_{\mathrm{ref}}), \label{eq:char_j2} \\
+    J_3 &= -\rho \cs (u_n - u_{\mathrm{ref}}) + (p - p_{\mathrm{ref}}), \label{eq:char_j3}
+\end{align}
+where $u_n$ is the velocity component normal to the boundary. Here, $J_1$ convects at the flow speed,
+while $J_2$ and $J_3$ represent acoustic waves traveling downstream and upstream relative to the
+flow. At a subsonic inlet, the incoming waves are suppressed by setting $J_1 = J_2 = 0$, while the
+outgoing wave $J_3$ is extrapolated from the fluid interior. At a subsonic outlet, $J_1$ and $J_2$
+are extrapolated from the interior, while the incoming wave is set to $J_3 = 0$. Inverting
+\cref{eq:char_j1,eq:char_j2,eq:char_j3} yields the updated boundary-zone density, normal velocity,
+and pressure \cite{lastiwka2009permeable}:
+% ref: lastiwka_2008_boundary.pdf §5 Eqs. (13)-(15) (p. 9)
+\begin{equation}
+    \begin{aligned}
+        \rho &= \rho_{\mathrm{ref}} + \frac{1}{\cs^2}\left(-J_1 + \frac{1}{2} J_2 + \frac{1}{2} J_3\right), \\
+        u_n  &= u_{\mathrm{ref}} + \frac{1}{2 \rho \cs}(J_2 - J_3), \qquad
+        p     = p_{\mathrm{ref}} + \frac{1}{2}(J_2 + J_3).
+    \end{aligned}
+    \label{eq:char_inversion}
+\end{equation}
+Because boundary conditions are imposed on the characteristic waves rather than clamping $\rho$,
+$u_n$, and $p$ directly, outgoing pressure waves pass cleanly out of the domain instead of
+reflecting back.
+
+\subsection{Hydrodynamic Forces}
+\label{subsec:force_integration}
+
+In flows around immersed bodies such as cylinders (\cref{chap:experiments}), the main validation
+quantities are the hydrodynamic forces acting on the body. By Newton's third law, the total force
+$\bm{F}$ exerted by the fluid on a solid body equals the negative sum of all pressure and viscous
+forces that the body's wall particles exert on neighboring fluid particles \cite{haftu2023parallel}:
+% ref: haftu_2023_adaptive.pdf §2.2 Eqs. (20)-(21) (pp. 9-10)
+\begin{equation}
+    \bm{F} = \bm{F}_p + \bm{F}_v
+    = -\sum_{i \in \mathcal{F}} m_i \left( \bm{a}_{i,w}^{p} + \bm{a}_{i,w}^{v} \right),
+    \label{eq:hydrodynamic_force}
+\end{equation}
+where $\mathcal{F}$ denotes the set of fluid particles, and $\bm{a}_{i,w}^{p}$ and
+$\bm{a}_{i,w}^{v}$ are the pressure and viscous accelerations from \cref{eq:discrete_momentum}
+summed exclusively over neighboring wall particles $w$ belonging to the body. When evaluating
+\cref{eq:hydrodynamic_force}, plain pressures (without average pressure reduction) are used so that
+pairwise fluid--wall forces remain strictly equal and opposite.
+
+For a two-dimensional body of characteristic length $D$ (such as a cylinder diameter) immersed in a
+flow of reference density $\rhozero$ and freestream speed $U_\infty$, the streamwise force $F_x$
+and cross-stream force $F_y$ are normalized into the dimensionless \emph{drag coefficient} $\Cd$
+and \emph{lift coefficient} $\Cl$ \cite{haftu2023parallel}:
+% ref: haftu_2023_adaptive.pdf §2.2 Eq. (22) (p. 10)
+\begin{equation}
+    \Cd = \frac{F_x}{\frac{1}{2} \rhozero U_\infty^2 D}, \qquad
+    \Cl = \frac{F_y}{\frac{1}{2} \rhozero U_\infty^2 D}.
+    \label{eq:drag_lift_coefficients}
+\end{equation}
+When vortices shed periodically behind a body at frequency $f_s$ (measured from the oscillating
+lift signal), the shedding rate is characterized by the dimensionless \emph{Strouhal number},
+\begin{equation}
+    \Strouhal = \frac{f_s D}{U_\infty}.
+    \label{eq:strouhal_number}
+\end{equation}
+
+\section{Temporal Discretization and Stability}
+\label{sec:time_integration}
+
+After spatial discretization, the discrete momentum equation (\cref{eq:discrete_momentum}), the
+EDAC pressure equation (\cref{eq:discrete_edac_pressure}), and particle advection
+$\dd \vr_i / \dd t = \vu_i$ form a coupled system of ordinary differential equations (ODEs) in time.
+Because weakly compressible SPH evaluates all interactions locally without solving global linear
+systems, this ODE system is advanced using explicit time-integration schemes. For example,
+\textcite{haftu2023parallel} employ a second-order Predict--Evaluate--Correct (PEC) integrator,
+whereas \texttt{TrixiParticles.jl} integrates the semidiscretized system with explicit low-storage
+Runge--Kutta methods from \texttt{OrdinaryDiffEq.jl} (such as \texttt{RDPK3SpFSAL35}
+\cite{ranocha2022optimized}).
+
+Explicit time integration is conditionally stable: the time step $\Delta t$ must be small enough
+that neither acoustic waves nor viscous diffusion propagate across a smoothing length in a single
+step. Combining the acoustic \emph{Courant--Friedrichs--Lewy (CFL) condition} and the viscous
+diffusion limit yields the standard stability bound \cite{monaghan2005smoothed,haftu2023parallel}:
+% ref: monaghan_2005_sph.pdf §10 (p. 44); haftu_2023_adaptive.pdf §2.3 Eq. (31) (p. 11)
+\begin{equation}
+    \Delta t \le \min \left(
+        0.25 \, \frac{h_{\min}}{U_{\max} + \cs}, \;
+        0.125 \, \frac{h_{\min}^2}{\nu}
+    \right),
+    \label{eq:time_step_limit}
+\end{equation}
+where $h_{\min} = \min_i h_i$ is the smallest smoothing length present in the domain. Notice that
+under a global time step, $h_{\min}$ restricts $\Delta t$ for all particles simultaneously. In
+adaptive-resolution simulations, computational savings therefore come from reducing the total
+particle count $N$ in coarse regions rather than from taking larger time steps.

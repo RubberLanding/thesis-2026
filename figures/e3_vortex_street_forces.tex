@@ -1,0 +1,29 @@
+% E3a: drag and lift coefficients of the single cylinder at Re = 100 over time,
+% uniform fine run and refined run with the same D/Δx_min.
+% Data: ../experiments/e3_vortex_street/postprocess.jl
+% The run names depend on the sweep; define \eUniformRun and \eRefinedRun before \input
+% to override the defaults.
+\providecommand{\eUniformRun}{uniform_D10_rings}
+\providecommand{\eRefinedRun}{refined_D10_ratio2_vorticity_rings}
+\begin{tikzpicture}
+  \begin{groupplot}[
+      group style={group size=1 by 2, vertical sep=0.4cm, xticklabels at=edge bottom},
+      width=0.9\textwidth, height=0.3\textwidth,
+      xlabel={$t U / D$},
+      legend cell align=left,
+    ]
+    \nextgroupplot[ylabel={$C_D$}, legend pos=south east, legend columns=2]
+    \addplot[run uniform, mark=none] table[x expr=\thisrow{time} * 10, y=cd, col sep=comma]
+      {\figdatadir/e3_vortex_street/history_\eUniformRun.csv};
+    \addlegendentry{uniform}
+    \addplot[run refined, mark=none] table[x expr=\thisrow{time} * 10, y=cd, col sep=comma]
+      {\figdatadir/e3_vortex_street/history_\eRefinedRun.csv};
+    \addlegendentry{refined}
+
+    \nextgroupplot[ylabel={$C_L$}]
+    \addplot[run uniform, mark=none] table[x expr=\thisrow{time} * 10, y=cl, col sep=comma]
+      {\figdatadir/e3_vortex_street/history_\eUniformRun.csv};
+    \addplot[run refined, mark=none] table[x expr=\thisrow{time} * 10, y=cl, col sep=comma]
+      {\figdatadir/e3_vortex_street/history_\eRefinedRun.csv};
+  \end{groupplot}
+\end{tikzpicture}

@@ -1,0 +1,58 @@
+% =====================================================================
+% Custom LaTeX Macros for Master's Thesis
+% =====================================================================
+
+% --- Vectors and Tensors (bold math) ---
+\newcommand{\vr}{\bm{r}}
+\newcommand{\vu}{\bm{u}}
+\newcommand{\vv}{\bm{v}}
+\newcommand{\vf}{\bm{f}}
+\newcommand{\vn}{\bm{n}}
+\newcommand{\vg}{\bm{g}}
+\newcommand{\vutilde}{\tilde{\bm{u}}}
+\newcommand{\vzero}{\bm{0}}
+\newcommand{\sigmatensor}{\bm{\sigma}}
+\newcommand{\tautensor}{\bm{\tau}}
+\newcommand{\Itensor}{\bm{I}}
+
+% --- SPH Pairwise Indices and Vectors ---
+\newcommand{\rij}{r_{ij}}
+\newcommand{\vrij}{\bm{r}_{ij}}
+\newcommand{\rab}{r_{ab}}
+\newcommand{\vrab}{\bm{r}_{ab}}
+\newcommand{\vuij}{\bm{u}_{ij}}
+\newcommand{\vvab}{\bm{v}_{ab}}
+\newcommand{\Wab}{W_{ab}}
+\newcommand{\Wij}{W_{ij}}
+\newcommand{\gradW}{\nabla W}
+\newcommand{\gradaWab}{\nabla_a W_{ab}}
+\newcommand{\gradiWij}{\nabla_i W_{ij}}
+\newcommand{\deltar}{\delta\bm{r}}
+
+% --- Differential Operators and Derivatives ---
+\newcommand{\dd}{\mathrm{d}}
+\newcommand{\pderiv}[2]{\frac{\partial #1}{\partial #2}}
+\newcommand{\matderiv}[2]{\frac{\dd #1}{\dd #2}}
+\newcommand{\tmatderiv}[2]{\frac{\tilde{\dd} #1}{\dd #2}}
+
+% --- Physical and Numerical Parameters ---
+\newcommand{\cs}{c_s}
+\newcommand{\rhozero}{\rho_0}
+\newcommand{\nue}{\nu_e}
+\newcommand{\betai}{\beta_i}
+\newcommand{\Omegai}{\Omega_i}
+\newcommand{\Cr}{C_r}
+\newcommand{\dsmin}{\Delta s_{\min}}
+\newcommand{\dsmax}{\Delta s_{\max}}
+\newcommand{\dsavg}{\Delta s_{\mathrm{avg}}}
+\newcommand{\mmin}{m_{\min}}
+\newcommand{\mmax}{m_{\max}}
+\newcommand{\mref}{m_{\mathrm{ref}}}
+
+% --- Non-dimensional numbers ---
+\newcommand{\Rey}{\mathrm{Re}}
+\newcommand{\Mach}{\mathrm{Ma}}
+\newcommand{\Strouhal}{\mathrm{St}}
+\newcommand{\Cd}{C_d}
+\newcommand{\Cl}{C_l}
+\newcommand{\Cp}{C_p}

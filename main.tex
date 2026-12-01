@@ -1,0 +1,76 @@
+\documentclass[
+    11pt,
+    a4paper,
+    twoside=false,
+    bibliography=totoc,
+    listof=totoc,
+    headsepline
+]{scrreprt}
+
+% ---------------------------------------------------------------------
+% Core Packages
+% ---------------------------------------------------------------------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[english]{babel}
+
+% Math typesetting
+\usepackage{amsmath, amssymb, amsthm, mathtools}
+\usepackage{bm}              % Bold math vectors: \bm{u}
+
+% Figures, Tables & Graphics
+\usepackage{graphicx}
+\graphicspath{{figures/}}    % Looks in figures/ automatically
+\usepackage{booktabs}        % Publication-quality tables
+\usepackage{subcaption}      % Multi-panel subfigures (a), (b), etc.
+
+% Algorithms & Code Listings
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{listings}        % Code listings
+
+% Bibliography (BibLaTeX + Biber)
+\usepackage[
+    backend=biber,
+    style=numeric-comp,
+    sorting=none
+]{biblatex}
+\addbibresource{references.bib}
+
+% Custom Notation Macros
+\input{macros.tex}
+
+% Hyperlinks & Clever Cross-Referencing (load last)
+\usepackage[hidelinks]{hyperref}
+\usepackage[capitalize,noabbrev]{cleveref}
+
+% ---------------------------------------------------------------------
+% SPEED-UP: Uncomment to compile only the active chapter during writing
+% ---------------------------------------------------------------------
+%\includeonly{chapters/02_foundations}
+
+% ---------------------------------------------------------------------
+% Document Body
+% ---------------------------------------------------------------------
+\begin{document}
+
+% --- Frontmatter ---
+\pagenumbering{roman}
+\input{frontmatter/titlepage.tex}
+\input{frontmatter/declaration.tex}
+\input{frontmatter/abstract.tex}
+
+\tableofcontents
+\newpage
+
+% --- Main Content ---
+\pagenumbering{arabic}
+% \include{chapters/01_introduction}
+\include{chapters/02_foundations}
+% If you want the cause, I'd isolate the box entrance next. I'd start with whether the underweight particles come from children that never merge, as in the hexagonal wall layer. Rerunning the box with a fine start and with maxmass=1.2 would be a cheap first check.
+
+% --- Backmatter ---
+\printbibliography
+
+\end{document}

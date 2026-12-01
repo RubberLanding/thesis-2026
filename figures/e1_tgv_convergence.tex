@@ -1,0 +1,51 @@
+% E1a + E2b: convergence of the Taylor-Green vortex (left) and the pipe flow (right),
+% uniform series and refined series with resolution ratio 2, over the smallest spacing.
+% Left: relative L2 error of the velocity against the exact solution at t = 1.
+% Right: relative L2 error of the interpolated u(y) at x = 0.25, 0.5, 0.75 against the
+% Poiseuille profile, averaged over the steady state.
+% Data: ../experiments/e1_tgv/postprocess.jl, ../experiments/e2_pipe_flow/postprocess.jl
+% Needs \usetikzlibrary{calc} for the legend position.
+
+% Reference slopes of 1st and 2nd order through the first row of the table #1, column #2
+\providecommand{\referenceslopes}[2]{%
+  \pgfplotstableread[col sep=comma]{#1}\convergencetable
+  \pgfplotstablegetelem{0}{dx}\of\convergencetable \let\dxzero\pgfplotsretval
+  \pgfplotstablegetelem{0}{#2}\of\convergencetable \let\errzero\pgfplotsretval
+  \addplot[slope, domain=\dxzero/8:\dxzero] {\errzero * (x / \dxzero)};
+  \addplot[slope, dotted, domain=\dxzero/8:\dxzero] {\errzero * (x / \dxzero)^2};
+  \node[font=\scriptsize, gray, anchor=south west] at (axis cs:\dxzero/4, \errzero/4) {1st order};
+  \node[font=\scriptsize, gray, anchor=north east] at (axis cs:\dxzero/4, \errzero/16) {2nd order};
+}
+
+\begin{tikzpicture}
+  \begin{groupplot}[
+      group style={group size=2 by 1, horizontal sep=1.8cm},
+      width=0.48\textwidth,
+      xmode=log, ymode=log,
+      xlabel={smallest particle spacing $\Delta x_{\min}$},
+      x dir=reverse,
+      legend cell align=left,
+      xtick=data,
+      log ticks with fixed point,
+      xticklabel style={/pgf/number format/precision=5},
+    ]
+    \nextgroupplot[title={Taylor--Green vortex}, ylabel={relative $L_2$ error of $\mathbf{u}$},
+                   legend to name=convergencelegend, legend columns=2]
+    \addplot[run uniform] table[x=dx, y=v_l2, col sep=comma]
+      {\figdatadir/e1_tgv/convergence_uniform.csv};
+    \addlegendentry{uniform}
+    \addplot[run refined] table[x=dx, y=v_l2, col sep=comma]
+      {\figdatadir/e1_tgv/convergence_refined.csv};
+    \addlegendentry{refined, $\Delta x_{\max} = 2\Delta x_{\min}$}
+    \referenceslopes{\figdatadir/e1_tgv/convergence_uniform.csv}{v_l2}
+
+    \nextgroupplot[title={pipe flow}, ylabel={relative $L_2$ error of $u(y)$}]
+    \addplot[run uniform] table[x=dx, y=profile_l2, col sep=comma]
+      {\figdatadir/e2_pipe_flow/convergence_uniform.csv};
+    \addplot[run refined] table[x=dx, y=profile_l2, col sep=comma]
+      {\figdatadir/e2_pipe_flow/convergence_refined.csv};
+    \referenceslopes{\figdatadir/e2_pipe_flow/convergence_uniform.csv}{profile_l2}
+  \end{groupplot}
+  \node[anchor=north] at ($(group c1r1.south)!0.5!(group c2r1.south) + (0, -1.2cm)$)
+    {\pgfplotslegendfromname{convergencelegend}};
+\end{tikzpicture}

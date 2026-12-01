@@ -1,0 +1,41 @@
+% E3e: vorticity ω D / U from the velocity interpolated on a regular grid, uniform fine
+% run, refined run with the same D/Δx_min, and their difference (own color limits).
+% Lengths in D, relative to the cylinder center. Points inside the cylinder are empty.
+% Data: ../experiments/e3_vortex_street/postprocess.jl
+\pgfplotstableread[col sep=comma]{\figdatadir/e3_vortex_street/snapshot_limits.csv}\esnapshotlimits
+\pgfplotstablegetelem{0}{xmin}\of\esnapshotlimits \let\exmin\pgfplotsretval
+\pgfplotstablegetelem{0}{xmax}\of\esnapshotlimits \let\exmax\pgfplotsretval
+\pgfplotstablegetelem{0}{ymin}\of\esnapshotlimits \let\eymin\pgfplotsretval
+\pgfplotstablegetelem{0}{ymax}\of\esnapshotlimits \let\eymax\pgfplotsretval
+\pgfplotstablegetelem{0}{vorticity_max}\of\esnapshotlimits \let\evortmax\pgfplotsretval
+\pgfplotstablegetelem{0}{difference_max}\of\esnapshotlimits \let\ediffmax\pgfplotsretval
+\begin{tikzpicture}
+  \begin{groupplot}[
+      group style={group size=1 by 3, vertical sep=1.1cm, x descriptions at=edge bottom},
+      field image,
+      width=0.8\textwidth,
+      xmin=\exmin, xmax=\exmax, ymin=\eymin, ymax=\eymax,
+      xlabel={$x / D$}, ylabel={$y / D$},
+      colormap name=rdbu,
+      colorbar,
+      every colorbar/.append style={
+        axis equal image=false,
+        height=\pgfkeysvalueof{/pgfplots/parent axis height},
+        tick label style={font=\scriptsize},
+      },
+    ]
+    \nextgroupplot[title={uniform}, point meta min=-\evortmax, point meta max=\evortmax,
+                   colorbar style={ylabel={$\omega D / U$}}]
+      \addplot graphics[xmin=\exmin, xmax=\exmax, ymin=\eymin, ymax=\eymax]
+        {\figdatadir/e3_vortex_street/grid_vorticity_uniform.png};
+    \nextgroupplot[title={refined}, point meta min=-\evortmax, point meta max=\evortmax,
+                   colorbar style={ylabel={$\omega D / U$}}]
+      \addplot graphics[xmin=\exmin, xmax=\exmax, ymin=\eymin, ymax=\eymax]
+        {\figdatadir/e3_vortex_street/grid_vorticity_refined.png};
+    \nextgroupplot[title={refined $-$ uniform}, point meta min=-\ediffmax,
+                   point meta max=\ediffmax,
+                   colorbar style={ylabel={$\Delta\omega D / U$}}]
+      \addplot graphics[xmin=\exmin, xmax=\exmax, ymin=\eymin, ymax=\eymax]
+        {\figdatadir/e3_vortex_street/grid_vorticity_difference.png};
+  \end{groupplot}
+\end{tikzpicture}

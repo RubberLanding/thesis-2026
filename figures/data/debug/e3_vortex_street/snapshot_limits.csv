@@ -1,0 +1,2 @@
+uniform,refined,resolution,xmin,xmax,ymin,ymax,vorticity_max,difference_max,spacing_min,spacing_max
+uniform_D10_rings,refined_D10_ratio2_vorticity_rings,10,-1.0,6.999999999999999,-2.0,2.0,2.769763069213262,0.5542931470711647,0.03893629393538554,0.2048963330287532

@@ -1,0 +1,35 @@
+% Preview of the experiment figures, independent of main.tex.
+% Compile from the thesis folder, so that the relative data paths resolve:
+%   cd thesis && latexmk -pdf -outdir=build-preview figures/preview.tex
+% With the debug data of the experiments, compile with
+%   latexmk -pdf -outdir=build-preview -usepretex='\def\figdatadir{figures/data/debug}' figures/preview.tex
+\documentclass[a4paper]{article}
+\usepackage[margin=2cm]{geometry}
+\usepackage{amsmath}
+\usepackage{pgfplots}
+\usepackage{pgfplotstable}
+\usetikzlibrary{calc}
+\input{figures/plotstyle}
+
+\begin{document}
+\section*{Figure preview (data: \texttt{\detokenize\expandafter{\figdatadir}})}
+
+\subsection*{E1a + E2b: convergence, TGV and pipe flow}
+\input{figures/e1_tgv_convergence}
+
+\subsection*{Study A over the nominal and the measured smallest spacing}
+\input{figures/study_a_effective_spacing}
+
+\subsection*{E1c: TGV error maps}
+\input{figures/e1_tgv_error_map}
+\subsection*{E2a: pipe flow profiles}
+\input{figures/e2_pipe_flow_profiles}
+\subsection*{E3a: cylinder forces}
+\input{figures/e3_vortex_street_forces}
+\subsection*{E3b: cylinder convergence}
+\input{figures/e3_vortex_street_convergence}
+\subsection*{E3c + E3d: cylinder particles}
+\input{figures/e3_vortex_street_particles}
+\subsection*{E3e: cylinder interpolated vorticity}
+\input{figures/e3_vortex_street_grid}
+\end{document}

@@ -1,0 +1,35 @@
+% E1c: velocity error |u - u_exact| of the Taylor-Green vortex at t = 1, interpolated on a
+% regular grid, for the finest uniform run and the refined run with the same smallest
+% spacing. The dashed square is the refinement box. Both images share the color limits.
+% Data: ../experiments/e1_tgv/postprocess.jl
+\pgfplotstableread[col sep=comma]{\figdatadir/e1_tgv/error_map_clims.csv}\errormapclims
+\pgfplotstablegetelem{0}{min}\of\errormapclims \let\errormapmin\pgfplotsretval
+\pgfplotstablegetelem{0}{max}\of\errormapclims \let\errormapmax\pgfplotsretval
+\begin{tikzpicture}
+  \begin{groupplot}[
+      group style={group size=2 by 1, horizontal sep=0.6cm, y descriptions at=edge left},
+      field image,
+      width=0.42\textwidth,
+      xmin=0, xmax=1, ymin=0, ymax=1,
+      xlabel={$x$}, ylabel={$y$},
+      colormap name=viridis,
+      point meta min=\errormapmin, point meta max=\errormapmax,
+    ]
+    \nextgroupplot[title={uniform}]
+      \addplot graphics[xmin=0, xmax=1, ymin=0, ymax=1]
+        {\figdatadir/e1_tgv/error_map_uniform.png};
+      \draw[white, dashed, thick] (axis cs:0.35,0.35) rectangle (axis cs:0.65,0.65);
+    \nextgroupplot[title={refined},
+                   colorbar,
+                   colorbar style={
+                     % The colorbar must not inherit the equal aspect ratio of the image
+                     axis equal image=false,
+                     height=\pgfkeysvalueof{/pgfplots/parent axis height},
+                     ylabel={$|\mathbf{u} - \mathbf{u}_{\mathrm{exact}}|$},
+                     tick label style={font=\scriptsize},
+                   }]
+      \addplot graphics[xmin=0, xmax=1, ymin=0, ymax=1]
+        {\figdatadir/e1_tgv/error_map_refined.png};
+      \draw[white, dashed, thick] (axis cs:0.35,0.35) rectangle (axis cs:0.65,0.65);
+  \end{groupplot}
+\end{tikzpicture}

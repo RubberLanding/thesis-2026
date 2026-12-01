@@ -1,0 +1,46 @@
+% E2a: velocity profiles u(y) of the pipe flow at x = 0.25, 0.5, 0.75 against the
+% Poiseuille profile, for the finest uniform run and the refined run with the same
+% smallest spacing, averaged over the steady state.
+% The stations are drawn side by side; the refined run is fine near the walls (spatial
+% criterion) and coarse in the channel core.
+% Data: ../experiments/e2_pipe_flow/postprocess.jl
+\begin{tikzpicture}
+  \begin{groupplot}[
+      group style={group size=3 by 1, horizontal sep=0.4cm, yticklabels at=edge left},
+      width=0.36\textwidth, height=0.42\textwidth,
+      xlabel={$u$},
+      ymin=0, ymax=0.4,
+      xmin=0, xmax=1.6,
+      legend cell align=left,
+    ]
+    \nextgroupplot[title={$x = 0.25$}, ylabel={$y$}, legend to name=profileslegend,
+                   legend columns=3]
+    \addplot[run reference] table[x=vx_exact, y=y, col sep=comma]
+      {\figdatadir/e2_pipe_flow/profile_uniform.csv};
+    \addlegendentry{Poiseuille}
+    \addplot[run uniform, mark repeat=4] table[x=vx_0.25, y=y, col sep=comma]
+      {\figdatadir/e2_pipe_flow/profile_uniform.csv};
+    \addlegendentry{uniform}
+    \addplot[run refined, mark repeat=4, mark phase=3] table[x=vx_0.25, y=y, col sep=comma]
+      {\figdatadir/e2_pipe_flow/profile_refined.csv};
+    \addlegendentry{refined}
+
+    \nextgroupplot[title={$x = 0.5$}]
+    \addplot[run reference] table[x=vx_exact, y=y, col sep=comma]
+      {\figdatadir/e2_pipe_flow/profile_uniform.csv};
+    \addplot[run uniform, mark repeat=4] table[x=vx_0.5, y=y, col sep=comma]
+      {\figdatadir/e2_pipe_flow/profile_uniform.csv};
+    \addplot[run refined, mark repeat=4, mark phase=3] table[x=vx_0.5, y=y, col sep=comma]
+      {\figdatadir/e2_pipe_flow/profile_refined.csv};
+
+    \nextgroupplot[title={$x = 0.75$}]
+    \addplot[run reference] table[x=vx_exact, y=y, col sep=comma]
+      {\figdatadir/e2_pipe_flow/profile_uniform.csv};
+    \addplot[run uniform, mark repeat=4] table[x=vx_0.75, y=y, col sep=comma]
+      {\figdatadir/e2_pipe_flow/profile_uniform.csv};
+    \addplot[run refined, mark repeat=4, mark phase=3] table[x=vx_0.75, y=y, col sep=comma]
+      {\figdatadir/e2_pipe_flow/profile_refined.csv};
+  \end{groupplot}
+  \node[anchor=north] at ($(group c2r1.south) + (0, -1.1cm)$)
+    {\pgfplotslegendfromname{profileslegend}};
+\end{tikzpicture}

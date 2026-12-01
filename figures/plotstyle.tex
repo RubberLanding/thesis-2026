@@ -1,0 +1,52 @@
+% Shared pgfplots setup of all thesis figures.
+% Requires \usepackage{pgfplots} and \usepackage{pgfplotstable}.
+%
+% The figures read their data from \figdatadir, which is set by the postprocessing of
+% the experiments (../experiments/<experiment>/postprocess.jl):
+%   figures/data         thesis results (full profile)
+%   figures/data/debug   results of the debug profile, for previews only
+\providecommand{\figdatadir}{figures/data}
+
+\pgfplotsset{compat=1.18}
+\usepgfplotslibrary{groupplots}
+
+% One fixed color and marker per run type in all figures (Okabe-Ito colors, readable
+% with color vision deficiencies and in grayscale by their markers)
+\definecolor{rununiform}{RGB}{0,114,178}    % blue
+\definecolor{runrefined}{RGB}{213,94,0}     % vermillion
+\definecolor{runcoarse}{RGB}{86,180,233}    % sky blue
+\definecolor{runreference}{RGB}{0,0,0}      % black
+
+\pgfplotsset{
+  run uniform/.style={color=rununiform, mark=*, mark size=1.8pt, thick},
+  run uniform coarse/.style={color=runcoarse, mark=o, mark size=1.8pt, thick},
+  run refined/.style={color=runrefined, mark=square*, mark size=1.8pt, thick},
+  % A refined series drawn over its `min_spacing` parameter instead of the measured spacing
+  run refined nominal/.style={run refined, dashed, mark=square,
+                              mark options={solid, fill=white}},
+  run reference/.style={color=runreference, thick},
+  % Reference slopes in convergence plots
+  slope/.style={color=gray, dashed, thin, mark=none, forget plot},
+  % Default look of all axes
+  every axis/.append style={
+    tick label style={font=\small},
+    label style={font=\small},
+    legend style={font=\small, draw=none, fill=none},
+  },
+  % Field images drawn with \addplot graphics: no grid, equal aspect ratio
+  field image/.style={
+    axis equal image,
+    enlargelimits=false,
+    axis on top,
+  },
+}
+
+% Diverging color map for vorticity: ColorBrewer RdBu (11 colors, red = negative), the
+% same as `:RdBu` of Plots.jl in the PNG images
+\pgfplotsset{
+  colormap={rdbu}{
+    rgb255=(103,0,31) rgb255=(178,24,43) rgb255=(214,96,77) rgb255=(244,165,130)
+    rgb255=(253,219,199) rgb255=(247,247,247) rgb255=(209,229,240) rgb255=(146,197,222)
+    rgb255=(67,147,195) rgb255=(33,102,172) rgb255=(5,48,97)
+  },
+}
