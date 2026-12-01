@@ -1,3 +1,0 @@
-resolution,dx,resolution_effective,dx_effective,fluid_setup,cd_mean,cd_mean_difference,cl_amplitude,cl_amplitude_difference,st,st_difference
-5,0.02,5.0,0.02,rings,1.5275527266496354,0.0226568327935317,NaN,NaN,NaN,NaN
-10,0.01,10.0,0.01,rings,1.5629645531935588,0.0,0.04048883500270099,0.0,1.7724353512836735,0.0

@@ -18,9 +18,10 @@
 *.vrb
 *.xdv
 
-# Compiled PDFs and preview builds
+# Compiled PDFs, preview builds, and non-final debug figure data
 main.pdf
 build-preview/
+figures/data/debug/
 
 # Editor / OS files
 .DS_Store
