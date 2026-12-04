@@ -1,0 +1,106 @@
+% Overview flowchart of one adaptive particle refinement round (`refinement!` in
+% TrixiParticles.jl). Requires \usetikzlibrary{arrows.meta, positioning, fit, backgrounds}
+% and the color definitions from figures/plotstyle.tex.
+\begin{tikzpicture}[
+    font=\small,
+    node distance=0.45cm and 0.6cm,
+    stepbox/.style={
+      rectangle,
+      rounded corners=3pt,
+      draw=black!75,
+      fill=white,
+      line width=0.6pt,
+      text width=7.4cm,
+      minimum height=0.82cm,
+      align=center,
+      inner sep=4.5pt,
+    },
+    phasebox/.style={
+      rectangle,
+      rounded corners=4pt,
+      draw=#1!60,
+      fill=#1!7,
+      line width=0.6pt,
+      inner xsep=10pt,
+      inner ysep=8pt,
+    },
+    phaselabel/.style={
+      font=\footnotesize\bfseries,
+      text=#1!85!black,
+      anchor=north west,
+    },
+    arrow/.style={
+      -{Stealth[length=5pt, width=4pt]},
+      line width=0.7pt,
+      draw=black!80,
+    },
+  ]
+
+  % --- Phase 1: Spacing Field ---
+  \node[stepbox] (criteria) {%
+    \textbf{Apply Refinement Criteria}\\
+    {\footnotesize Fix $\Delta s_i$ near walls, structures, open boundaries, and solution regions}%
+  };
+  \node[stepbox, below=of criteria] (spacing) {%
+    \textbf{Smooth Target Spacing Field}\\
+    {\footnotesize Grade unfixed $\Delta s_i$ via geometric mean / $\Cr$ rule $\;\Rightarrow\; m_{\mathrm{ref},i} = \rhozero \Delta s_i^d$}%
+  };
+
+  % --- Phase 2: Topology Adaptation ---
+  \node[stepbox, below=0.95cm of spacing] (merge1) {%
+    \textbf{Pre-Split Merging}\\
+    {\footnotesize 1 pass, mutual nearest neighbors with $m_i < m_{\max,i}$}%
+  };
+  \node[stepbox, below=of merge1] (split) {%
+    \textbf{Particle Splitting}\\
+    {\footnotesize Split particles with $m_i > m_{\max,i}$ (skipping unsafe boundary splits)}%
+  };
+  \node[stepbox, below=of split] (merge2) {%
+    \textbf{Post-Split Merging}\\
+    {\footnotesize Up to 3 passes, mutual nearest neighbors with $m_i < m_{\min,i}$}%
+  };
+
+  % --- Phase 3: Regularization ---
+  \node[stepbox, below=0.95cm of merge2] (h1) {%
+    \textbf{Update Smoothing Lengths}\\
+    {\footnotesize Set $h_i$ from neighbor-averaged particle mass}%
+  };
+  \node[stepbox, below=of h1] (shift) {%
+    \textbf{Iterative Fickian Shifting}\\
+    {\footnotesize Damped shift ($\theta = 0.5$, capped) until convergence; reject open-boundary entry}%
+  };
+  \node[stepbox, below=of shift] (correct) {%
+    \textbf{Property Correction \& Final $h_i$ Update}\\
+    {\footnotesize First-order Taylor update of $\vu_i, p_i$ (and $\rho_i$ for continuity), then update $h_i$}%
+  };
+
+  % --- Background phase containers ---
+  \begin{scope}[on background layer]
+    \node[phasebox=rununiform, fit={([yshift=14pt]criteria.north) (criteria) (spacing)}] (p1) {};
+    \node[phaselabel=rununiform] at ([xshift=4pt, yshift=-2pt]p1.north west) {1. Target Spacing};
+
+    \node[phasebox=runrefined, fit={([yshift=14pt]merge1.north) (merge1) (split) (merge2)}] (p2) {};
+    \node[phaselabel=runrefined] at ([xshift=4pt, yshift=-2pt]p2.north west) {2. Topology Adaptation};
+
+    \node[phasebox=runcoarse, fit={([yshift=14pt]h1.north) (h1) (shift) (correct)}] (p3) {};
+    \node[phaselabel=runcoarse] at ([xshift=4pt, yshift=-2pt]p3.north west) {3. Regularization};
+  \end{scope}
+
+  % --- Arrows ---
+  \draw[arrow] (criteria) -- (spacing);
+  \draw[arrow] (spacing)  -- (merge1);
+  \draw[arrow] (merge1)   -- (split);
+  \draw[arrow] (split)    -- (merge2);
+  \draw[arrow] (merge2)   -- (h1);
+  \draw[arrow] (h1)       -- (shift);
+  \draw[arrow] (shift)    -- (correct);
+
+  % --- Iterative shift self-loop ---
+  \draw[arrow] (shift.east) -- ++(0.55,0) |- ([yshift=7pt]shift.east)
+    node[pos=0.25, right, font=\scriptsize, align=left] {repeat until\\converged};
+
+  % --- Outer refinement callback loop ---
+  \draw[arrow, dashed, black!60] (correct.west) -- ++(-0.65,0) |- (criteria.west)
+    node[pos=0.25, left, font=\scriptsize, align=right] {next refinement\\round / callback};
+
+\end{tikzpicture}

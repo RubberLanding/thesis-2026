@@ -1,54 +1,514 @@
 % !TeX root = ../main.tex
+% TODO (code freeze): Re-verify all equations, parameters, and documented deviations in Chapter 3
+% against the final frozen TrixiParticles.jl refinement commit before submission.
 \chapter{Adaptive Refinement Algorithm}
 \label{chap:refinement}
 
 \section{Overview of the Background-Free Paradigm}
 \label{sec:refinement_overview}
 
+In weakly compressible SPH, resolving thin boundary layers and vortical wakes around solid bodies
+requires a small particle spacing $\dsmin$. Using $\dsmin$ uniformly across the entire domain is
+computationally expensive: in $d$ spatial dimensions, halving the particle spacing multiplies the
+number of particles by $2^d$ while also halving the explicit time step $\Delta t \propto h_{\min}$
+from \cref{eq:time_step_limit}. Most of the computational domain, however, consists of smooth flow
+far away from solid bodies and wakes, which can be represented accurately at a much coarser spacing
+$\dsmax$.
+
+Adaptive particle refinement concentrates fine particles where the flow requires high resolution
+and keeps coarse particles elsewhere. In this thesis, we adopt the background-free adaptive
+refinement framework of \textcite{haftu2023parallel} and its accompanying reference implementation
+\href{https://gitlab.com/pypr/asph_motion}{\texttt{asph\_motion}}\footnote{\url{https://gitlab.com/pypr/asph_motion}}.
+Rather than introducing an auxiliary mesh or background particle set to store the desired
+resolution, each fluid particle $i$ carries its own persistent \emph{target spacing}
+$\Delta s_i \in [\dsmin, \dsmax]$. At each refinement invocation, spatial and solution-based
+criteria fix $\Delta s_i$ in regions of interest, and a local smoothing pass grades $\Delta s_i$
+smoothly outward across neighboring fluid particles. Particles whose mass exceeds the mass
+corresponding to their target spacing are split into smaller daughter particles, while overly light
+particles are merged in pairs. Finally, iterative shifting and a smoothing-length update restore a
+regular particle distribution before time integration resumes.
+% TODO: Add an overview figure of the refinement algorithm (criteria & target spacing update ->
+% pre-split merge -> split -> post-split merge -> shifting & property correction -> smoothing-length update).
+
+Because the paper of \textcite{haftu2023parallel} presents the method at a high level while several
+algorithmic details are specified only in its reference code \texttt{asph\_motion}, we present the
+equations in the exact form implemented in \texttt{TrixiParticles.jl} and explicitly note where and
+why our implementation deviates from the reference code.
+
 \section{Resolution Spacing Field Generation}
 \label{sec:refinement_spacing_field}
+
+Each refinement round begins by updating the per-particle target spacing field $\Delta s_i$, which
+persists between refinement calls. This proceeds in two stages: first, active refinement criteria
+fix the target spacing of particles in designated regions; second, all remaining fluid particles
+update their target spacing from their neighbors to produce a smooth transition between fine and
+coarse zones \cite{haftu2023parallel}.
 
 \subsection{Spatial and Solution-Adaptive Criteria}
 \label{subsec:refinement_criteria}
 
+Before applying the criteria, all fluid particles are marked as unfixed, while their previous
+target spacings $\Delta s_i$ are retained. Following Algorithm~4 of \textcite{haftu2023parallel},
+spatial boundary criteria are evaluated first, followed by solution-adaptive criteria.
+
+\paragraph{Spatial boundary criterion.}
+Fluid particles adjacent to solid walls, structures, or open boundaries must match the resolution
+of the neighboring boundary so that fluid--boundary interactions remain accurate and mass fluxes
+across open boundaries stay consistent. A fluid particle $i$ is considered adjacent to a boundary
+system if any boundary particle lies within the compact support of either particle $i$ or the
+boundary particle. For every such fluid particle, we mark it as fixed and set its target spacing
+$\Delta s_i$ to the boundary system's particle spacing $\Delta s_b$. If a fluid particle is
+adjacent to multiple boundary systems with different spacings, the smallest boundary spacing is
+chosen.
+
+This unified treatment deviates from \texttt{asph\_motion}, where solid boundaries are marked
+separately from an outer domain box. Treating walls, structures, and open boundaries identically
+through their own particle spacing simplifies multi-boundary setups and guarantees mass-consistent
+inflow and outflow at open boundaries.
+
+\paragraph{Solution-adaptive and vorticity criteria.}
+Solution-adaptive criteria refine the interior of the fluid wherever flow features demand finer
+resolution. In \texttt{TrixiParticles.jl}, users can supply an arbitrary function returning a
+requested spacing $\Delta s_{\mathrm{req},i}$ for each particle, or use the built-in vorticity
+criterion adapted from \textcite{haftu2023parallel}. Solution criteria skip particles already fixed
+by the spatial boundary criterion so that boundary resolution is never overridden, and they are
+active only where $\Delta s_{\mathrm{req},i} < \dsmax$. When active, a solution criterion can only
+decrease the previous target spacing:
+\begin{equation}
+    \Delta s_i \leftarrow \min\!\left(\Delta s_i, \Delta s_{\mathrm{req},i}\right),
+    \label{eq:solution_criterion_update}
+\end{equation}
+and marks particle $i$ as fixed for the current refinement round. If multiple solution criteria are
+active, the smallest requested spacing takes precedence.
+
+For wake flows such as flow past a cylinder, regions of strong rotation are identified via the
+\emph{vorticity} $\boldsymbol{\omega} = \nabla \times \vu$, which measures the local rotational
+rate of the fluid. Using the SPH difference curl operator, the vorticity of fluid particle $i$ is
+evaluated as
+% ref: haftu_2023_adaptive.pdf §3 (p. 15) & asph_motion (SmoothedVorticity)
+\begin{equation}
+    \boldsymbol{\omega}_i
+    = \sum_{j \in \mathcal{N}_i} \frac{m_j}{\rho_j}
+      \nabla_i \overline{W}_{ij} \times (\vu_j - \vu_i),
+    \label{eq:sph_vorticity}
+\end{equation}
+where $\nabla_i \overline{W}_{ij}$ is the averaged kernel gradient from \cref{eq:avg_kernel_grad}.
+To avoid noisy switching on individual particles, each particle takes the maximum vorticity
+magnitude over its neighborhood, including itself:
+\begin{equation}
+    w_i = \max_{j \in \mathcal{N}_i \cup \{i\}} \|\boldsymbol{\omega}_j\|.
+    \label{eq:smoothed_vorticity}
+\end{equation}
+Particle $i$ is then refined to the criterion's target spacing, typically $\dsmin$, if
+% ref: haftu_2023_adaptive.pdf §3 (p. 15) & asph_motion (SolutionAdaptive)
+\begin{equation}
+    w_i > \max\!\left(\tau_{\mathrm{rel}} \, \omega_{\max}, \, \tau_{\mathrm{abs}}\right),
+    \qquad
+    \omega_{\max} = \max_{k} w_k,
+    \label{eq:vorticity_threshold}
+\end{equation}
+where $\tau_{\mathrm{rel}}$ is a relative threshold fraction, e.g. 5\% in \textcite{haftu2023parallel}), and 
+$\tau_{\mathrm{abs}}$ is an absolute lower bound.
+
+Our vorticity criterion introduces three deliberate deviations from \texttt{asph\_motion}:
+\begin{enumerate}
+    \item \textbf{Vorticity magnitude instead of signed vorticity:} The reference code computes
+    $\omega_{\max}$ from the signed vorticity, which can be too small in flows dominated by
+    negative vorticity. Using $\|\boldsymbol{\omega}_j\|$ makes the threshold symmetric with
+    respect to rotation direction.
+    \item \textbf{Absolute threshold floor:} Including $\tau_{\mathrm{abs}}$ prevents spurious
+    refinement of nearly resting fluid, where $\omega_{\max}$ is close to zero and small numerical
+    noise would otherwise exceed $\tau_{\mathrm{rel}} \omega_{\max}$.
+    \item \textbf{Outlet cutoff:} An optional cutoff along the flow direction restricts vorticity
+    refinement to the first fraction of the domain (by default 90\%), avoiding unnecessary
+    refinement of vortices immediately before they leave through the outlet.
+\end{enumerate}
+
 \subsection{Neighborhood Spacing Smoothing}
 \label{subsec:spacing_smoothing}
+
+Abrupt jumps in particle size across neighboring particles degrade SPH accuracy and stability. To
+enforce a gradual transition between $\dsmin$ and $\dsmax$, all unfixed fluid particles update
+their target spacing from their fluid neighbors within compact support, including themselves,
+following Algorithm~1 of \textcite{haftu2023parallel}.
+
+For each unfixed particle $i$, we compute the local minimum spacing $\Delta s_{\min,i}$, maximum
+spacing $\Delta s_{\max,i}$, and geometric mean spacing $\Delta s_{\mathrm{avg},i}$ over its
+fluid neighborhood $\mathcal{N}_i^f = \mathcal{N}_i \cup \{i\}$:
+% ref: haftu_2023_adaptive.pdf §3 Alg. 1 (p. 12)
+\begin{equation}
+    \Delta s_{\mathrm{avg},i}
+    = \exp\!\left( \frac{1}{|\mathcal{N}_i^f|}
+      \sum_{j \in \mathcal{N}_i^f} \ln \Delta s_j \right).
+    \label{eq:geometric_mean_spacing}
+\end{equation}
+Computing the geometric mean via the sum of logarithms avoids floating-point underflow when a
+particle has many neighbors. The \emph{spacing ratio} $\Cr > 1$, typically
+$1.05 \le \Cr \le 1.2$, bounds the resolution growth between adjacent bands. The updated
+target spacing is
+% ref: haftu_2023_adaptive.pdf §3 Alg. 1 (p. 12)
+\begin{equation}
+    \Delta s_i^{\mathrm{new}} =
+    \begin{cases}
+        \min\!\left(\dsmax, \, \Cr \, \Delta s_{\min,i}\right),
+            & \text{if } \Delta s_{\max,i} / \Delta s_{\min,i} < \Cr^3, \\
+        \Delta s_{\mathrm{avg},i},
+            & \text{otherwise.}
+    \end{cases}
+    \label{eq:spacing_update_rule}
+\end{equation}
+All updates are written into a temporary buffer and copied back after the loop so that every
+particle reads the target spacings from the previous refinement call.
+
+The two branches of \cref{eq:spacing_update_rule} serve complementary roles. In a locally uniform
+region where $\Delta s_{\max,i} / \Delta s_{\min,i} < \Cr^3$, the geometric mean alone would keep
+the spacing constant indefinitely and a refined region could never coarsen once a flow feature
+moves away; multiplying $\Delta s_{\min,i}$ by $\Cr$ allows the spacing to grow gradually up to
+$\dsmax$. Across a steep transition where $\Delta s_{\max,i} / \Delta s_{\min,i} \ge \Cr^3$, the
+geometric mean smooths the jump instead. Because $\Delta s_i$ persists across refinement calls, a
+graded band around fixed fine particles grows outward by one neighborhood per call at a geometric
+rate controlled by $\Cr$.
 
 \subsection{Reference Mass and Threshold Limits}
 \label{subsec:mass_thresholds}
 
+Each particle's target spacing $\Delta s_i$ translates directly into a \emph{reference mass} using
+the fluid's reference density $\rhozero$:
+% ref: haftu_2023_adaptive.pdf §3 (p. 12)
+\begin{equation}
+    m_{\mathrm{ref},i} = \rhozero \, \Delta s_i^d.
+    \label{eq:reference_mass}
+\end{equation}
+To prevent particles from oscillating between splitting and merging, the algorithm defines a
+dead-band around $m_{\mathrm{ref},i}$ using two dimensionless mass factors \cite{haftu2023parallel}:
+% ref: haftu_2023_adaptive.pdf §3 Alg. 1 (p. 12)
+\begin{equation}
+    m_{\max,i} = f_{\max} \, m_{\mathrm{ref},i}, \qquad
+    m_{\min,i} = f_{\min} \, m_{\mathrm{ref},i},
+    \label{eq:mass_thresholds}
+\end{equation}
+with default values $f_{\max} = 1.05$ and $f_{\min} = 0.5$. Particles heavier than $m_{\max,i}$ are
+candidates for splitting (\cref{sec:particle_splitting}), while particles lighter than the
+applicable merge threshold are candidates for merging (\cref{sec:particle_merging}).
+
 \section{Particle Splitting}
 \label{sec:particle_splitting}
 
-\subsection{Splitting Criterion}
+Whenever fluid particles enter a finer resolution band, their mass becomes too large for the local
+target spacing and they must be subdivided into smaller daughter particles. Following Algorithm~2
+of \textcite{haftu2023parallel}, particle splitting proceeds by identifying heavy candidates,
+filtering out splits that would violate boundary geometry, and placing equal-mass daughter
+particles according to a fixed geometric pattern.
+
+\subsection{Splitting Criterion and Boundary Guards}
 \label{subsec:splitting_criterion}
 
-\subsection{Hexagonal Daughter Particle Placement}
+A fluid particle $i$ is marked as a split candidate whenever its mass exceeds the upper threshold
+from \cref{eq:mass_thresholds}:
+% ref: haftu_2023_adaptive.pdf §3 Alg. 2 (p. 13)
+\begin{equation}
+    m_i > m_{\max,i} = f_{\max} \, m_{\mathrm{ref},i}.
+    \label{eq:splitting_criterion}
+\end{equation}
+Splitting a particle near a boundary without geometric checks can place daughter particles inside
+a solid wall or inside an open-boundary zone. To prevent this, \texttt{TrixiParticles.jl} applies
+two boundary guards before activating new particles:
+\begin{itemize}
+    \item \textbf{Solid walls and structures:} For every neighboring wall or structure system with
+    particle spacing $\Delta s_b$, each prospective daughter position $\vr_{i,k}$ is checked
+    against nearby boundary particles. Because the physical wall surface lies half a spacing in
+    front of the outermost dummy particles, the split is skipped if any daughter would lie closer
+    than $\Delta s_b / 2$ to a boundary particle.
+    \item \textbf{Open boundaries:} If any prospective daughter position falls inside an inflow or
+    outflow zone of the fluid's open boundary, the split is skipped so that the daughter is not
+    immediately converted into an open-boundary particle.
+\end{itemize}
+These explicit per-daughter boundary checks extend \texttt{asph\_motion} and keep the fluid domain
+cleanly separated from both solid and open boundaries.
+
+\subsection{Two-Dimensional Splitting Patterns}
 \label{subsec:hexagonal_splitting}
+
+When a candidate particle $i$ splits into $n_{\mathrm{split}}$ equal-mass particles, the parent
+particle remains at its center $\vr_i$ and $n_{\mathrm{split}} - 1$ new daughter particles are
+placed around it at positions
+% ref: haftu_2023_adaptive.pdf §3 Alg. 2 (p. 13) & asph_motion (split_pattern)
+\begin{equation}
+    \vr_{i,k} = \vr_i + \epsilon h_i \bm{d}_k, \qquad k = 1, \dots, n_{\mathrm{split}} - 1,
+    \label{eq:split_positions}
+\end{equation}
+where $\epsilon > 0$ is a dimensionless separation factor, $h_i$ is the parent smoothing length,
+and $\bm{d}_k$ are unit direction vectors. Two 2D patterns from \texttt{asph\_motion} are
+implemented in \texttt{TrixiParticles.jl}:
+\begin{itemize}
+    \item \textbf{Hexagonal splitting ($6 + 1$, default):} Six new particles are placed on a
+    regular hexagon around the parent at angles $\theta_k = (k - 1)\pi / 3$ for $k = 1, \dots, 6$,
+    with $\epsilon = 0.4$ and smoothing-length scaling factor $\alpha = 0.9$, yielding
+    $n_{\mathrm{split}} = 7$ equal-mass particles. Because the six directions are symmetric around
+    $\vr_i$, the center of mass is preserved identically.
+    \item \textbf{Triangular splitting ($3 + 1$):} Three new particles are placed at angles
+    $\pi / 4$, $3\pi / 4$, and $5\pi / 4$ with $\epsilon = 0.4$ and $\alpha = 0.92$, yielding
+    $n_{\mathrm{split}} = 4$ equal-mass particles. As in \texttt{asph\_motion}, these three
+    directions are not symmetric around $\vr_i$, so the center of mass shifts by $\epsilon h_i / 4$.
+\end{itemize}
+% TODO: Add a schematic figure showing the 6+1 hexagonal splitting pattern (parent at r_i, six
+% daughters at radius epsilon * h_i, new smoothing length alpha * h_i).
 
 \subsection{Conservative Property Transfer}
 \label{subsec:splitting_conservation}
 
+To preserve physical quantities across a split, the parent mass is distributed equally among all
+$n_{\mathrm{split}}$ particles, their smoothing lengths are scaled by $\alpha$, and their velocity,
+pressure, density, and target spacing are copied directly from the parent \cite{haftu2023parallel}:
+% ref: haftu_2023_adaptive.pdf §3 Alg. 2 (p. 13)
+\begin{equation}
+    m_k = \frac{m_i}{n_{\mathrm{split}}}, \quad
+    h_k = \alpha h_i, \quad
+    \vu_k = \vu_i, \quad
+    p_k = p_i, \quad
+    \rho_k = \rho_i, \quad
+    \Delta s_k = \Delta s_i,
+    \label{eq:split_properties}
+\end{equation}
+for all $k = 0, \dots, n_{\mathrm{split}} - 1$, where $k = 0$ denotes the retained center
+particle. Summing over all $n_{\mathrm{split}}$ particles shows that total mass
+$\sum_k m_k = m_i$, linear momentum $\sum_k m_k \vu_k = m_i \vu_i$, and kinetic energy
+$\frac{1}{2} \sum_k m_k \|\vu_k\|^2 = \frac{1}{2} m_i \|\vu_i\|^2$ are conserved exactly. For the
+symmetric hexagonal pattern, angular momentum is conserved as well.
+
 \section{Particle Merging}
 \label{sec:particle_merging}
+
+When fine particles move into a coarser region, or when splitting produces daughter particles that
+are lighter than needed for their local target spacing, pairs of light particles are combined into
+single heavier particles following Algorithm~3 of \textcite{haftu2023parallel}.
 
 \subsection{Mutual Nearest-Neighbor Criterion}
 \label{subsec:merging_criterion}
 
+After splitting, each fluid particle $i$ searches its fluid neighbors for the closest eligible
+partner $j \neq i$ satisfying three conditions \cite{haftu2023parallel}:
+% ref: haftu_2023_adaptive.pdf §3 Alg. 3 (p. 15) & asph_motion (merging)
+\begin{align}
+    m_i < m_{\min,i}
+    \quad &\text{and} \quad
+    m_j < m_{\min,j}, \label{eq:merge_cond_mass} \\
+    \rij &< \frac{h_i + h_j}{2}, \label{eq:merge_cond_dist} \\
+    m_i + m_j &< f_{\max} \min\!\left(m_{\mathrm{ref},i}, \, m_{\mathrm{ref},j}\right).
+    \label{eq:merge_cond_sum}
+\end{align}
+Condition \cref{eq:merge_cond_mass} restricts merging to overly light particles below the lower
+mass threshold $m_{\min,i} = f_{\min} m_{\mathrm{ref},i}$ from \cref{eq:mass_thresholds},
+\cref{eq:merge_cond_dist} ensures that only closely spaced neighbors merge, and
+\cref{eq:merge_cond_sum} guarantees that the merged particle will not immediately exceed the
+splitting threshold \cref{eq:splitting_criterion}. If two eligible neighbors have equal distance
+to particle $i$, the neighbor with the smaller index is selected so that partner choice is
+deterministic and independent of traversal order.
+
+A pair $(i, j)$ is merged only if the selection is \emph{mutual}, meaning $j$ is the nearest
+eligible partner of $i$ and $i$ is simultaneously the nearest eligible partner of $j$. Mutual
+pairing ensures that every particle belongs to at most one pair per pass, which allows all pairs
+to be merged in parallel without write conflicts. Because hexagonal splitting divides a parent's
+mass by seven, newly created daughters can fall below $m_{\min,i}$; running up to three merging
+passes after splitting (stopping early if a pass finds no valid pairs) merges overly light
+daughters without undoing valid splits. In addition, a single pre-split merging pass using the
+relaxed limit $m_{\max,i}$ is performed before splitting, as described in
+\cref{sec:algorithm_orchestration}.
+
 \subsection{Conservative Merged Properties}
 \label{subsec:merging_properties}
 
-\subsection{Multi-Pass Merging Iteration}
-\label{subsec:multipass_merging}
+Each mutual pair $(i, j)$ is replaced by a single merged particle $m$, reusing the smaller
+particle index while deactivating the other particle slot. Its mass, position, velocity, and
+pressure are chosen to conserve mass and linear momentum \cite{haftu2023parallel}:
+% ref: haftu_2023_adaptive.pdf §3 Eqs. (32)-(33) (p. 14) & asph_motion (merging)
+\begin{equation}
+    \begin{aligned}
+        m_m &= m_i + m_j, &
+        \vr_m &= \frac{m_i \vr_i + m_j \vr_j}{m_m}, \\
+        \vu_m &= \frac{m_i \vu_i + m_j \vu_j}{m_m}, &
+        p_m &= \frac{m_i p_i + m_j p_j}{m_m}.
+    \end{aligned}
+    \label{eq:merge_conservation}
+\end{equation}
+On periodic domains, the center-of-mass position $\vr_m$ is evaluated from the minimum-image
+displacement $\vrij$ across the periodic box and wrapped back into the domain, preventing pairs on
+opposite sides of a periodic boundary from merging into the box interior. As in
+\texttt{asph\_motion}, the density of the retained particle is left unchanged until summation
+density is recomputed from the updated particle positions.
+
+The smoothing length $h_m$ of the merged particle is chosen so that its kernel value at $\vr_m$
+matches the combined kernel contribution of the two parent particles at that point
+\cite{vacondio2012variable,haftu2023parallel}:
+% ref: haftu_2023_adaptive.pdf §3 Eq. (34) (p. 14); vacondio_2012_variableh.pdf §3.2 (p. 4)
+\begin{equation}
+    h_m = \left(
+        \frac{m_m \, W(0, 1)}
+             {m_i \, W(\|\vr_m - \vr_i\|, h_i) + m_j \, W(\|\vr_m - \vr_j\|, h_j)}
+    \right)^{1/d},
+    \label{eq:merge_smoothing_length}
+\end{equation}
+where $W(0, 1)$ is the kernel evaluated at zero distance and unit smoothing length. This initial
+smoothing length is subsequently updated from the local neighbor-averaged mass during
+post-adaptation regularization (\cref{subsec:smoothing_length_reset}).
 
 \section{Post-Adaptation Regularization}
 \label{sec:post_adaptation_regularization}
 
-\subsection{Smoothing Length Reset}
+Splitting places daughter particles along fixed geometric rings, and merging collapses particle
+pairs to their center of mass. Both operations disturb the local particle spacing and leave
+neighboring particles with freshly changed masses. Before time integration resumes, each
+refinement round therefore updates the smoothing lengths, relaxes particle positions through
+iterative Fickian shifting, and corrects the fluid properties at the shifted positions
+\cite{haftu2023parallel}.
+
+\subsection{Smoothing Length Update}
 \label{subsec:smoothing_length_reset}
 
-\subsection{Shifting with Taylor Property Correction}
+To ensure that every particle's smoothing length matches the local particle resolution and varies
+smoothly across resolution transitions, each fluid particle $i$ recomputes $h_i$ from the
+arithmetic mean mass $\bar{m}_i$ of its fluid neighbors within compact support, including itself
+\cite{haftu2023parallel}:
+% ref: haftu_2023_adaptive.pdf §3 Eq. (35) (p. 14)
+\begin{equation}
+    \bar{m}_i = \frac{1}{|\mathcal{N}_i^f|} \sum_{j \in \mathcal{N}_i^f} m_j,
+    \qquad
+    h_i = \gamma \left( \frac{\bar{m}_i}{\rhozero} \right)^{1/d},
+    \label{eq:smoothing_length_update}
+\end{equation}
+where $\mathcal{N}_i^f = \mathcal{N}_i \cup \{i\}$ and $\gamma$ is the dimensionless
+smoothing-length factor relating $h_i$ to the effective local spacing
+$(\bar{m}_i / \rhozero)^{1/d}$. In \texttt{TrixiParticles.jl}, \cref{eq:smoothing_length_update}
+is evaluated twice during post-adaptation regularization: once before shifting, so that the
+shifting step uses smoothing lengths consistent with the new post-split and post-merge masses,
+and once after shifting, so that $h_i$ reflects the final regularized neighborhoods.
+
+\subsection{Iterative Shifting and Taylor Property Correction}
 \label{subsec:shifting_property_correction}
 
-\section{Lifecycle and Algorithm Orchestration}
+To restore an evenly spaced particle distribution after splitting and merging, we apply the
+variable-resolution Fickian shifting method of \textcite{haftu2023parallel}. In each shifting
+iteration, the raw displacement $\deltar_i$ of fluid particle $i$ is computed over all neighboring
+particles $j$ from every interacting system (fluid, walls, structures, and open boundaries) so
+that particles are also shifted cleanly away from boundaries:
+% ref: haftu_2023_adaptive.pdf §2 Eq. (15) (p. 8) & §3 Eq. (36) (p. 14)
+\begin{equation}
+    \deltar_i = -\frac{h_i^2}{2} \sum_{j} \frac{m_j}{\rhozero}
+    \left[ 1 + 0.24 \left( \frac{W(\rij, h_{ij})}{W(\xi h_{ij}, h_{ij})} \right)^4 \right]
+    \nabla_i W(\vrij, h_{ij}),
+    \label{eq:haftu_shift}
+\end{equation}
+where $h_{ij} = (h_i + h_j) / 2$ is the pair-averaged smoothing length and $\xi$ is the kernel's
+inflection point in units of $h$, where the second derivative of $W$ vanishes ($\xi = 2/3$ for the
+cubic spline, $\xi \approx 0.7593$ for the quintic spline, and $\xi = 1/2$ for the Wendland $C^2$
+kernel). \Cref{eq:haftu_shift} specializes the general Fickian shift
+(\cref{eq:fickian_shifting,eq:concentration_gradient}) to variable resolution with diffusion
+factor $D_i = h_i^2 / 2$, reference volume $m_j / \rhozero$, and repulsion coefficient $R = 0.24$.
+
+In iteration $k$, each fluid particle is displaced by a damped and capped step
+\begin{equation}
+    \Delta \vr_i^{(k)}
+    = \min\!\left(\theta, \, \frac{f_{\mathrm{shift}} h_i}{\|\deltar_i\|}\right) \deltar_i,
+    \label{eq:damped_shift}
+\end{equation}
+with damping factor $\theta = 0.5$ and maximum per-iteration shift fraction
+$f_{\mathrm{shift}} = 0.05$. The cumulative displacement
+$\Delta \vr_i^{\mathrm{tot}} = \sum_k \Delta \vr_i^{(k)}$ is stored across iterations, and the
+fluid self-interaction neighbor search is refreshed after each iteration. Shifting stops when the
+largest relative raw shift drops below a tolerance,
+$\max_i (\|\deltar_i\| / h_i) < \tau_{\mathrm{shift}}$ (default $\tau_{\mathrm{shift}} = 2 \times
+10^{-3}$), or after at most $100$ iterations.
+
+Once the particle positions have converged, each fluid particle's velocity and pressure are
+corrected to its shifted position using the first-order Taylor expansion
+(\cref{eq:taylor_property_correction}) with the cumulative shift $\Delta \vr_i^{\mathrm{tot}}$
+\cite{haftu2023parallel}:
+% ref: haftu_2023_adaptive.pdf §3 Eq. (37) (p. 14)
+\begin{equation}
+    \phi_i^{\mathrm{new}} = \phi_i
+    + \left( \sum_{j} \frac{m_j}{\rho_j} (\phi_j - \phi_i)
+      \nabla_i W(\vrij, h_{ij}) \right) \cdot \Delta \vr_i^{\mathrm{tot}},
+    \qquad \phi \in \{\vu, p\},
+    \label{eq:refinement_property_correction}
+\end{equation}
+where the gradient sum runs over all interacting systems at the shifted positions. When using
+summation density (\cref{eq:gather_density}), density does not require a Taylor correction because
+it is recomputed directly from the shifted positions before the next right-hand-side evaluation.
+When continuity density is used instead, $\rho_i$ is updated with
+\cref{eq:refinement_property_correction} as well.
+
+Our post-adaptation regularization introduces three deliberate deviations from \texttt{asph\_motion}:
+\begin{enumerate}
+    \item \textbf{Convergence-based damped iteration:} Whereas \texttt{asph\_motion} runs a fixed
+    three iterations with $\theta = 1$ and a tight cap of $0.00625 h_i$ during runtime, our
+    implementation iterates with $\theta = 0.5$ and cap $0.05 h_i$ until
+    $\max_i (\|\deltar_i\| / h_i) < 2 \times 10^{-3}$ (up to $100$ iterations), providing
+    consistent relaxation during both startup and runtime refinement.
+    \item \textbf{Open-boundary shift rejection:} In every iteration, if a particle's shifted
+    position $\vr_i + \Delta \vr_i^{(k)}$ would fall inside an open-boundary zone of its fluid
+    system, its shift is set to zero. At an inflow boundary, shifting a newly released fluid
+    particle back into the inflow zone would convert it into an additional inflow particle and
+    inject spurious mass into the domain.
+    \item \textbf{Free-slip wall exclusion in velocity correction:} Dummy particles on a free-slip
+    wall carry the zero wall velocity even though the tangential fluid velocity does not vanish at
+    the wall. Including free-slip walls in \cref{eq:refinement_property_correction} creates an
+    artificial wall-normal velocity gradient of order $\|\vu_i\| / h$ that slows down fluid
+    particles shifted slightly toward the wall. We therefore exclude free-slip walls from the
+    velocity correction while keeping no-slip walls, where the wall-normal velocity gradient is
+    physical. The reference code \texttt{asph\_motion} includes all walls because its benchmarks
+    use only no-slip walls.
+\end{enumerate}
+
+\section{Startup Initialization and Refinement Lifecycle}
 \label{sec:algorithm_orchestration}
+
+Combining the components of \cref{sec:refinement_spacing_field,sec:particle_splitting,sec:particle_merging,sec:post_adaptation_regularization},
+a single refinement round executes the following sequence, adapted from Algorithm~4 of
+\textcite{haftu2023parallel}:
+\begin{enumerate}
+    \item \textbf{Neighbor search refresh:} Update all neighborhood searches with the current
+    particle positions so that particles moved or spawned by open boundaries are visible.
+    \item \textbf{Target spacing update:} Apply the spatial boundary criteria and solution-adaptive
+    criteria (\cref{subsec:refinement_criteria}), then smooth the target spacing $\Delta s_i$ of
+    all unfixed fluid particles (\cref{subsec:spacing_smoothing}).
+    \item \textbf{Pre-split merging:} Run one merging pass using the relaxed upper mass limit
+    $m_{\max,i}$ instead of $m_{\min,i}$ in \cref{eq:merge_cond_mass}, matching
+    \texttt{asph\_motion}. This allows particle pairs that have entered a coarser region to merge
+    before any splitting takes place.
+    \item \textbf{Particle splitting:} Split all eligible particles with $m_i > m_{\max,i}$ that
+    pass the boundary guards (\cref{sec:particle_splitting}).
+    \item \textbf{Post-split merging:} Run up to three merging passes with the lower limit
+    $m_{\min,i}$ (\cref{sec:particle_merging}) to combine overly light daughter particles.
+    \item \textbf{Regularization:} Update smoothing lengths (\cref{eq:smoothing_length_update}),
+    apply iterative Fickian shifting (\cref{eq:haftu_shift,eq:damped_shift}), correct fluid
+    properties via Taylor expansion (\cref{eq:refinement_property_correction}), and perform a final
+    smoothing-length update and neighbor-search refresh.
+\end{enumerate}
+
+During time integration, this refinement round is invoked periodically every $N_{\mathrm{ref}}$
+time steps (typically every $10$ steps) via a solver callback, keeping the computational overhead
+of adaptation small relative to the fluid force evaluations. Whenever an open boundary injects a
+new fluid particle into the domain, its target spacing is initialized from its mass as
+$(m_i / \rhozero)^{1/d}$ and marked unfixed so that it integrates smoothly into the surrounding
+spacing field.
+
+Before time integration begins at $t = 0$, the fluid is typically initialized on a uniform coarse
+lattice with spacing $\dsmax$. Because the neighborhood smoothing rule
+(\cref{eq:spacing_update_rule}) expands the graded transition band outward by one neighborhood per
+refinement round at geometric ratio $\Cr$, establishing a full transition from $\dsmin$ to $\dsmax$
+requires at least $\lceil \ln(\dsmax / \dsmin) / \ln \Cr \rceil$ rounds. To construct both the
+graded spacing field and the matching regularized particle distribution prior to the first time
+step, a startup routine executes
+\begin{equation}
+    N_{\mathrm{startup}} = 3 \max\!\left(
+        \left\lceil \frac{\ln(\dsmax / \dsmin)}{\ln \Cr} \right\rceil, \, 1
+    \right)
+    \label{eq:startup_rounds}
+\end{equation}
+consecutive refinement rounds, following the factor of three used in \texttt{asph\_motion}. This
+marks a final structural deviation from \texttt{asph\_motion}, which still generates temporary
+background particles during startup initialization before discarding them at runtime. Running the
+same refinement routine directly during startup keeps our algorithm completely background-free
+from initialization through time integration. The software architecture, dynamic buffer
+management, neighborhood-search adaptations, and parallel execution strategies required to
+implement this lifecycle in \texttt{TrixiParticles.jl} are detailed in \cref{chap:implementation}.
