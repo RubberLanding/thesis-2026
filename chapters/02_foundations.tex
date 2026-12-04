@@ -267,9 +267,10 @@ To suppress pressure oscillations without solving a global linear system for pre
 (EDAC) method, later adapted to SPH by \textcite{ramachandran2019entropically} and extended to
 adaptive resolution by \textcite{muta2022efficient} and \textcite{haftu2023parallel}. Taking the
 material derivative of \cref{eq:linear_eos} and substituting the continuity equation
-\cref{eq:ns_continuity} yields $\dd p / \dd t = -\rho \cs^2 \nabla \cdot \vu$. EDAC replaces the
-algebraic EOS with this pressure evolution equation (using $\rho \approx \rhozero$) augmented by
-an explicit diffusive damping term:
+\cref{eq:ns_continuity} yields $\dd p / \dd t = -\rho \cs^2 \nabla \cdot \vu$. Like EOS-based
+WCSPH, EDAC remains a weakly compressible SPH method because it uses an artificial speed of sound
+$\cs$ with $\Mach \le 0.1$, but it replaces the algebraic EOS with this pressure evolution equation
+(using $\rho \approx \rhozero$) augmented by an explicit diffusive damping term:
 % ref: claußen_2013_edac.pdf §II.B Eq. (12) (p. 4); ramachandran_2019_edac.pdf §2 (p. 4); haftu_2023_adaptive.pdf §2 Eq. (1) (p. 6)
 \begin{equation}
     \matderiv{p}{t} = -\rhozero \cs^2 \nabla \cdot \vu + \nue \nabla^2 p,
@@ -591,6 +592,9 @@ lift signal), the shedding rate is characterized by the dimensionless \emph{Stro
 
 \section{Temporal Discretization and Stability}
 \label{sec:time_integration}
+% TODO: Decide how much detail to include for time integration: explain RDPK3SpFSAL35 in more
+% detail (since it is used in all experiments), give a broader overview of explicit time
+% integration, or keep this concise and refer to the literature.
 
 After spatial discretization, the discrete momentum equation (\cref{eq:discrete_momentum}), the
 EDAC pressure equation (\cref{eq:discrete_edac_pressure}), and particle advection
