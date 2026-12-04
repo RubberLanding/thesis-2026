@@ -3,16 +3,26 @@
 %   cd thesis && latexmk -pdf -outdir=build-preview figures/preview.tex
 % With the debug data of the experiments, compile with
 %   latexmk -pdf -outdir=build-preview -usepretex='\def\figdatadir{figures/data/debug}' figures/preview.tex
-\documentclass[a4paper]{article}
-\usepackage[margin=2cm]{geometry}
-\usepackage{amsmath}
+\documentclass[11pt,a4paper,twoside=false]{scrreprt}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath, amssymb, bm}
 \usepackage{pgfplots}
 \usepackage{pgfplotstable}
-\usetikzlibrary{calc}
+\usetikzlibrary{calc, arrows.meta, positioning, fit, backgrounds}
+\usepackage[hidelinks]{hyperref}
+\usepackage[capitalize,noabbrev,nameinlink]{cleveref}
+\input{macros.tex}
 \input{figures/plotstyle}
 
 \begin{document}
 \section*{Figure preview (data: \texttt{\detokenize\expandafter{\figdatadir}})}
+
+\subsection*{Chapter 3: Adaptive refinement flowchart}
+\begin{center}
+\input{figures/refinement_flowchart}
+\end{center}
 
 \subsection*{E1a + E2b: convergence, TGV and pipe flow}
 \input{figures/e1_tgv_convergence}
