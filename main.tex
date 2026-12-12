@@ -1,77 +1,95 @@
 \documentclass[
     11pt,
     a4paper,
-    twoside=false,
-    bibliography=totoc,
-    listof=totoc,
-    headsepline
-]{scrreprt}
+    twoside=false, % Only for writing on PC
+    headsepline, % Line under the header (also causes typearea to count the header towards the type area)
+    DIV=calc, % Automatic type area calculation based on font size, etc.
+    bibliography=totoc % Unnumbered bibliography in the table of contents
+]{scrbook}
 
-% ---------------------------------------------------------------------
-% Core Packages
-% ---------------------------------------------------------------------
-\usepackage[utf8]{inputenc}
-\usepackage[T1]{fontenc}
-\usepackage{lmodern}
-\usepackage[english]{babel}
+\usepackage[english]{babel} % Language: English
+\usepackage[utf8]{inputenc} % Input encoding UTF-8
+\usepackage[T1]{fontenc} % Font encoding, ensures copy-pasting from PDF works correctly
 
-% Math typesetting
-\usepackage{amsmath, amssymb, amsthm, mathtools}
-\usepackage{bm}              % Bold math vectors: \bm{u}
+\usepackage{lmodern} % Same font, but as a vector font (scales without pixelation)
 
-% Figures, Tables & Graphics
-\usepackage{graphicx}
-\graphicspath{{figures/}}    % Looks in figures/ automatically
-\usepackage{booktabs}        % Publication-quality tables
-\usepackage{subcaption}      % Multi-panel subfigures (a), (b), etc.
+\usepackage{microtype} % Micro-typography for better word spacing and a cleaner look
 
-% Algorithms & Code Listings
-\usepackage{algorithm}
-\usepackage{algpseudocode}
-\usepackage{listings}        % Code listings
+% Math packages
+\usepackage{mathtools}
+\usepackage{amssymb}
+\usepackage{amsthm} % Theorem environments
+\usepackage{bm} % Bold math vectors
 
-% Bibliography (BibLaTeX + Biber)
-\usepackage[
-    backend=biber,
-    style=numeric-comp,
-    sorting=none
-]{biblatex}
+\usepackage{tikz}
+\input{figures/tikz_styles.tex}
+\usepackage{graphicx} % Include graphics
+\graphicspath{{figures/}} % Looks in figures/ automatically
+
+% Quotes and quotation marks
+\usepackage{csquotes}
+\MakeOuterQuote{"} % Quotes can be set using "Quote"
+
+\usepackage[hidelinks]{hyperref} % Links in the PDF
+\usepackage[nameinlink,noabbrev]{cleveref} % \Cref
+
+\usepackage[backend=biber,
+            abbreviate=false,
+            maxnames=10, minnames=7, % Chicago style, show first 7 authors if authors > 10, show all otherwise
+            urldate=iso,
+            seconds=true, % Required by ISO format
+            ]{biblatex}
 \addbibresource{references.bib}
 
-% Custom Notation Macros
+% Redefine theorem styles
+\newtheoremstyle{plain}{}{}{\itshape}{}{\bfseries}{:}{ }{}
+\newtheoremstyle{definition}{}{}{}{}{\bfseries}{:}{ }{}
+\newtheoremstyle{remark}{}{}{}{}{\itshape}{\normalfont:}{ }{}
+
+% Theorem counter (Numbered by chapter)
+\newtheorem{theoremcounter}{Theoremcounter}[chapter]
+
+% Define theorems (Translated to standard English names)
+\theoremstyle{definition}
+\newtheorem{defn}[theoremcounter]{Definition}
+
+\theoremstyle{plain}
+\newtheorem{thm}[theoremcounter]{Theorem}
+\newtheorem{prop}[theoremcounter]{Proposition} % Previously Satz
+\newtheorem{lemma}[theoremcounter]{Lemma}
+\newtheorem{cor}[theoremcounter]{Corollary} % Previously Korollar
+
+\theoremstyle{remark}
+\newtheorem{rem}[theoremcounter]{Remark} % Previously Bemerkung
+\newtheorem{ex}[theoremcounter]{Example} % Previously Beispiel
+
+% Colon after proof
+% https://tex.stackexchange.com/a/8091/167001
+\expandafter\let\expandafter\oldproof\csname\string\proof\endcsname
+\let\oldendproof\endproof
+\renewenvironment{proof}[1][Proof]{\oldproof[#1:\nopunct]}{\oldendproof}
+
+% Definitions & Custom Notation Macros
+\newcommand*{\R}{\mathbb{R}}
 \input{macros.tex}
 
-% Hyperlinks & Clever Cross-Referencing (load last)
-\usepackage[hidelinks]{hyperref}
-\usepackage[capitalize,noabbrev]{cleveref}
-
-% ---------------------------------------------------------------------
-% SPEED-UP: Uncomment to compile only the active chapter during writing
-% ---------------------------------------------------------------------
-%\includeonly{chapters/02_foundations}
-
-% ---------------------------------------------------------------------
-% Document Body
-% ---------------------------------------------------------------------
 \begin{document}
-
-% --- Frontmatter ---
-\pagenumbering{roman}
+\frontmatter
 \input{frontmatter/titlepage.tex}
-\input{frontmatter/declaration.tex}
 \input{frontmatter/abstract.tex}
 
 \tableofcontents
 \newpage
 
-% --- Main Content ---
-\pagenumbering{arabic}
+\mainmatter
 % \include{chapters/01_introduction}
 \include{chapters/02_foundations}
 \include{chapters/03_refinement}
-% If you want the cause, I'd isolate the box entrance next. I'd start with whether the underweight particles come from children that never merge, as in the hexagonal wall layer. Rerunning the box with a fine start and with maxmass=1.2 would be a cheap first check.
+% \include{chapters/04_implementation}
+% \include{chapters/05_experiments}
+% \include{chapters/06_conclusion}
 
-% --- Backmatter ---
+\backmatter
 \printbibliography
 
 \end{document}

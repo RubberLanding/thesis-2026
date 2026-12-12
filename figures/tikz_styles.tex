@@ -1,0 +1,57 @@
+% =====================================================================
+% Shared TikZ Color Palette and Styles for Thesis Figures
+% =====================================================================
+\usetikzlibrary{
+    arrows.meta,
+    calc,
+    decorations.pathreplacing,
+    decorations.markings,
+    patterns,
+    positioning,
+    shapes.geometric
+}
+
+% Cohesive academic color palette (colorblind-friendly, print-safe)
+\definecolor{sphBlue}{HTML}{1F5A8A}       % Primary fluid / focus particle
+\definecolor{sphBlueLight}{HTML}{DCEAF7}  % Kernel support fill / fluid region
+\definecolor{sphTeal}{HTML}{1B8A6B}       % Secondary / EDAC / Wendland / inflow
+\definecolor{sphTealLight}{HTML}{D8F2EA}  % Inflow buffer fill
+\definecolor{sphRed}{HTML}{C0392B}        % Accent / force / instability / outflow
+\definecolor{sphRedLight}{HTML}{FADBD8}   % Outflow buffer fill
+\definecolor{sphOrange}{HTML}{D35400}     % Highlight / inflection / shift vector
+\definecolor{sphGray}{HTML}{5D6D7E}       % Neutral / wall / non-neighbors
+\definecolor{sphGrayLight}{HTML}{E5E8E8}  % Wall / grid background
+
+% Reusable TikZ styles
+\tikzset{
+    fluid particle/.style={
+        circle, draw=sphBlue!80!black, fill=sphBlue!70,
+        inner sep=0pt, minimum size=5.5pt, line width=0.5pt
+    },
+    focus particle/.style={
+        circle, draw=sphRed!80!black, fill=sphRed,
+        inner sep=0pt, minimum size=6.5pt, line width=0.7pt
+    },
+    outer particle/.style={
+        circle, draw=sphGray!80, fill=sphGray!35,
+        inner sep=0pt, minimum size=5pt, line width=0.45pt
+    },
+    wall particle/.style={
+        circle, draw=sphGray!90!black, fill=sphGray!75,
+        inner sep=0pt, minimum size=5.5pt, line width=0.5pt
+    },
+    inlet particle/.style={
+        circle, draw=sphTeal!80!black, fill=sphTeal!65,
+        inner sep=0pt, minimum size=5.5pt, line width=0.5pt
+    },
+    outlet particle/.style={
+        circle, draw=sphOrange!80!black, fill=sphOrange!65,
+        inner sep=0pt, minimum size=5.5pt, line width=0.5pt
+    },
+    vec/.style={-{Stealth[length=4.5pt, width=3.5pt]}, line width=0.85pt},
+    vec bold/.style={-{Stealth[length=5.5pt, width=4pt]}, line width=1.2pt},
+    dim line/.style={{Stealth[length=3.5pt]}-{Stealth[length=3.5pt]}, line width=0.6pt, sphGray},
+    panel title/.style={font=\small\bfseries, anchor=south},
+    annot/.style={font=\footnotesize},
+    small annot/.style={font=\scriptsize},
+}

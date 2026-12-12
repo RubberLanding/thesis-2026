@@ -1,0 +1,121 @@
+% Schematic of the SPH method: (a) Eulerian vs. Lagrangian, (b) 2D kernel support & summation
+\begin{tikzpicture}[scale=1.0]
+    % =================================================================
+    % Panel (a): Eulerian Grid vs. Lagrangian Particles
+    % =================================================================
+    \begin{scope}[shift={(0,0)}]
+        \node[panel title] at (2.8, 4.45) {(a) Eulerian grid vs.\ Lagrangian particles};
+
+        % --- Eulerian sub-box ---
+        \begin{scope}[shift={(0, 0.4)}]
+            \fill[sphGrayLight!45, rounded corners=2pt] (0,0) rectangle (2.5,3.4);
+            % Fixed grid lines
+            \foreach \x in {0.5, 1.0, 1.5, 2.0} {
+                \draw[sphGray!55, line width=0.45pt] (\x, 0) -- (\x, 3.4);
+            }
+            \foreach \y in {0.5, 1.0, 1.5, 2.0, 2.5, 3.0} {
+                \draw[sphGray!55, line width=0.45pt] (0, \y) -- (2.5, \y);
+            }
+            \draw[sphGray!90, line width=0.7pt, rounded corners=2pt] (0,0) rectangle (2.5,3.4);
+
+            % Flow streamlines passing through fixed grid
+            \draw[vec, sphBlue!80] (0.15, 0.75) .. controls (0.9, 0.9) and (1.5, 1.25) .. (2.35, 1.1);
+            \draw[vec, sphBlue!80] (0.15, 1.75) .. controls (0.95, 2.05) and (1.55, 1.65) .. (2.35, 1.95);
+            \draw[vec, sphBlue!80] (0.15, 2.75) .. controls (0.85, 2.55) and (1.6, 2.95) .. (2.35, 2.65);
+
+            % Fixed observation node
+            \fill[sphRed] (1.0, 1.5) circle (2.2pt);
+            \node[small annot, sphRed, anchor=north west] at (1.02, 1.48) {fixed node};
+
+            \node[annot, anchor=north] at (1.25, -0.1) {Eulerian (fixed mesh)};
+        \end{scope}
+
+        % --- Lagrangian sub-box ---
+        \begin{scope}[shift={(3.1, 0.4)}]
+            \fill[sphBlueLight!35, rounded corners=2pt] (0,0) rectangle (2.5,3.4);
+            \draw[sphGray!90, line width=0.7pt, rounded corners=2pt] (0,0) rectangle (2.5,3.4);
+
+            % Moving particles with velocity vectors
+            \foreach \x/\y/\dx/\dy in {
+                0.45/0.65/0.35/0.08,
+                1.20/0.55/0.38/0.14,
+                1.90/0.80/0.32/-0.06,
+                0.55/1.50/0.38/0.18,
+                1.85/1.60/0.35/0.12,
+                0.45/2.45/0.32/-0.08,
+                1.25/2.75/0.36/0.10,
+                1.95/2.55/0.30/-0.10,
+                0.95/2.10/0.35/0.05
+            } {
+                \draw[vec, sphBlue!85, line width=0.65pt] (\x,\y) -- ++(\dx,\dy);
+                \node[fluid particle] at (\x,\y) {};
+            }
+
+            % Highlighted fluid parcel i
+            \draw[vec bold, sphRed] (1.22, 1.42) -- ++(0.45, 0.22);
+            \node[focus particle] at (1.22, 1.42) {};
+            \node[small annot, sphRed, align=left, anchor=north] at (1.28, 1.28)
+                {$m_i, \vu_i, \rho_i, p_i$};
+
+            \node[annot, anchor=north] at (1.25, -0.1) {Lagrangian (SPH particles)};
+        \end{scope}
+    \end{scope}
+
+    % =================================================================
+    % Panel (b): 2D Kernel Support and Neighbor Summation
+    % =================================================================
+    \begin{scope}[shift={(9.3, 2.1)}]
+        \node[panel title] at (0, 2.35) {(b) Kernel support and neighbor summation};
+
+        % Radial shading for kernel support circle (radius R = 1.85)
+        \shade[inner color=sphBlue!35, outer color=sphBlueLight!20] (0,0) circle (1.85);
+        \draw[sphBlue, dashed, line width=0.85pt] (0,0) circle (1.85);
+
+        % Overlaid 1D kernel bell-curve silhouette across center
+        \begin{scope}[yshift=0cm]
+            \draw[sphBlue!85!black, line width=0.9pt, opacity=0.85]
+                plot[domain=-1.85:1.85, samples=80]
+                (\x, {1.15 * exp(-2.2 * (\x/1.85)^2) * (1 - (\x/1.85)^2)^2});
+            \node[small annot, sphBlue!85!black, anchor=west] at (0.38, 1.05) {$W(\vr_i - \vr_j, h)$};
+        \end{scope}
+
+        % Support radius arrow
+        \draw[vec, sphBlue!90!black, line width=0.75pt] (0,0) -- (152:1.85);
+        \node[small annot, sphBlue!90!black, fill=white, inner sep=1pt, rounded corners=1pt]
+            at (152:1.05) {$\kappa h$};
+
+        % Neighbor particles inside support (N_i)
+        \foreach \ang/\rad in {
+            28/0.72, 78/1.18, 120/0.88, 198/1.05, 240/0.68,
+            295/1.28, 338/1.45, 52/1.55, 218/1.52, 168/1.48
+        } {
+            \draw[sphBlue!45, line width=0.5pt] (0,0) -- (\ang:\rad);
+            \node[fluid particle] at (\ang:\rad) {};
+        }
+
+        % Labeled neighbor j
+        \coordinate (pj) at (320:0.95);
+        \draw[vec, sphRed!80, line width=0.7pt] (pj) -- (320:0.15);
+        \node[fluid particle, draw=sphRed!80!black] at (pj) {};
+        \node[small annot, anchor=north west] at ($(pj)+(0.04,-0.02)$) {$j \in \mathcal{N}_i$};
+        \node[small annot, sphRed!85!black, anchor=south west] at ($(pj)!0.48!(0,0)$) {$\rij$};
+
+        % Center particle i
+        \node[focus particle] (pi) at (0,0) {};
+        \node[small annot, sphRed!90!black, anchor=north east] at (-0.06, -0.05) {$i$};
+
+        % Non-neighbor particles outside support (W = 0)
+        \foreach \ang/\rad in {
+            15/2.25, 45/2.32, 145/2.28, 185/2.22,
+            225/2.30, 265/2.20, 315/2.28, 350/2.24
+        } {
+            \node[outer particle] at (\ang:\rad) {};
+        }
+        \node[small annot, sphGray, anchor=west] at (1.92, -1.65) {$W = 0$};
+        \node[small annot, sphGray, anchor=west] at (1.92, -1.92) {($j \notin \mathcal{N}_i$)};
+
+        % Summation formula callout at bottom
+        \node[annot, anchor=north] at (0, -1.85)
+            {$\langle A_i \rangle = \sum_{j \in \mathcal{N}_i} \frac{m_j}{\rho_j} A_j W(\vr_i - \vr_j, h)$};
+    \end{scope}
+\end{tikzpicture}

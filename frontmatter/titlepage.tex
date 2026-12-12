@@ -1,27 +1,19 @@
-\begin{titlepage}
-    \centering
-    \vspace*{1.5cm}
+% University logo on the title page
+\let\oldpublishers\publishers
+\renewcommand*{\publishers}[1]{%
+    \oldpublishers{%
+        \vspace{1.5cm}%
+        \includegraphics[width=0.45\textwidth]{university-logo.pdf}\\% Uncomment once your university logo (e.g. uni.pdf/png) is added
+        \vspace{.3cm}%
+        {\LARGE University of Cologne}\\{\large Department of Mathematics and Computer Science}\\%
+        \vspace{1.8cm}%
+        #1}%
+}
 
-    {\Large\textbf{Master's Thesis}\par}
-    \vspace{1.5cm}
+\subject{Master's Thesis}
+\title{Multiresolution Smoothed Particle Hydrodynamics}
+\subtitle{Adaptive Refinement in TrixiParticles.jl}
+\author{Nicolas Schumann}
+\publishers{Advisor: Prof. Dr.-Ing. Gregor Gassner}
 
-    {\huge\bfseries Multiresolution Smoothed Particle Hydrodynamics: Adaptive Refinement in TrixiParticles.jl \par}
-    \vspace{2cm}
-
-    {\Large\textbf{Nick}\par}
-    \vspace{2.5cm}
-
-    {\large
-    Supervised by:\\[0.2cm]
-    [Supervisor Name]\\[0.1cm]
-    [Second Examiner / Advisor Name]\par
-    }
-
-    \vfill
-
-    {\large
-    Department of Computer Science\\[0.1cm]
-    [University Name]\\[0.3cm]
-    \today\par
-    }
-\end{titlepage}
+\maketitle
